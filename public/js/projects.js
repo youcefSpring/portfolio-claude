@@ -1,6 +1,7 @@
 /*
  * Projects carousel: a native horizontal scroller (so phones swipe it) turned in 3D,
  * and a particle cloud in each slide that forms the project's technologies, then its picture.
+ * When a slide has shown everything, the carousel moves on to the next one.
  */
 (function () {
     'use strict';
@@ -12,7 +13,17 @@
     const track = carousel.querySelector('[data-track]');
     const slides = [...track.querySelectorAll('[data-slide]')];
     const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
-    let active = -1;
+    const pause = carousel.querySelector('[data-pause]');
+    let active = -1, paused = calm, touched = -Infinity;
+
+    // Moving on waits while the visitor is busy with the slide
+    function moveOn() {
+        if (paused || slides.length < 2) return 'repeat';
+        const busy = performance.now() - touched < 3000 || document.querySelector('dialog[open]') || track.querySelector(':focus-visible');
+        if (busy) return 'wait';
+        goTo(active + 1);
+        return 'leave';
+    }
 
     /* ---------- Particles ---------- */
 
@@ -35,7 +46,8 @@
         return loadImage('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg));
     }
 
-    function createCloud(canvas, buttons) {
+    // finished() is asked what to do once every shape was shown: 'repeat', 'wait' or 'leave'
+    function createCloud(canvas, buttons, finished) {
         const ctx = canvas.getContext('2d');
         const shapes = JSON.parse(canvas.dataset.particles);
         const last = shapes.length - 1;
@@ -173,7 +185,12 @@
             const delta = clamp((now - before) / 1000, 0, .04);
             before = now;
             since += delta;
-            if (shapes.length > 1 && since > (shapes[current].picture ? HOLD_PICTURE : HOLD)) show((current + 1) % shapes.length);
+            const hold = shapes[current].picture ? HOLD_PICTURE : HOLD;
+            if (since > hold) {
+                const answer = current < last ? 'repeat' : finished();
+                if (answer === 'repeat' && shapes.length > 1) show((current + 1) % shapes.length);
+                if (answer === 'leave') since = hold - 2; // asked again if a finger stopped the slide
+            }
             step(delta);
             draw();
             frame = running && !document.hidden ? requestAnimationFrame(tick) : 0;
@@ -211,10 +228,11 @@
             // Pictures and icons are only fetched once the section is near
             prepare() { fetchArt().then(() => document.fonts.ready).then(() => { width = 0; resize(); new ResizeObserver(resize).observe(canvas); wake(); }); },
             run(on) { running = on; wake(); },
+            restart() { if (width && !calm && current) show(0); },
         };
     }
 
-    const clouds = slides.map(slide => createCloud(slide.querySelector('canvas'), [...slide.querySelectorAll('[data-shape]')]));
+    const clouds = slides.map(slide => createCloud(slide.querySelector('canvas'), [...slide.querySelectorAll('[data-shape]')], moveOn));
 
     /* ---------- Carousel ---------- */
 
@@ -223,7 +241,7 @@
     let near = false, queued = false;
 
     const goTo = index => {
-        const slide = slides[clamp(index, 0, slides.length - 1)];
+        const slide = slides[(index + slides.length) % slides.length];
         track.scrollTo({ left: slide.offsetLeft + slide.offsetWidth / 2 - track.clientWidth / 2, behavior: calm ? 'auto' : 'smooth' });
     };
 
@@ -236,22 +254,26 @@
         const closest = offsets.reduce((best, offset, i) => Math.abs(offset) < Math.abs(offsets[best]) ? i : best, 0);
         if (closest !== active) {
             active = closest;
+            clouds[active].restart();
             slides.forEach((slide, i) => slide.classList.toggle('active', i === active));
-            if (counter) {
-                counter.textContent = `${active + 1} / ${slides.length}`;
-                previous.disabled = active === 0;
-                next.disabled = active === slides.length - 1;
-            }
+            if (counter) counter.textContent = `${active + 1} / ${slides.length}`;
         }
         clouds.forEach((cloud, i) => cloud.run(near && i === active));
     }
     const queue = () => { if (!queued) { queued = true; requestAnimationFrame(update); } };
 
     track.addEventListener('scroll', queue, { passive: true });
+    ['pointermove', 'pointerdown', 'touchmove', 'keydown'].forEach(type => track.addEventListener(type, () => { touched = performance.now(); }, { passive: true }));
     new ResizeObserver(queue).observe(track);
     if (counter) {
         previous.addEventListener('click', () => goTo(active - 1));
         next.addEventListener('click', () => goTo(active + 1));
+        pause.hidden = calm;
+        pause.addEventListener('click', () => {
+            paused = !paused;
+            pause.setAttribute('aria-label', paused ? 'Play the slides' : 'Pause the slides');
+            pause.firstElementChild.className = paused ? 'fas fa-play' : 'fas fa-pause';
+        });
     }
     // A slide at the side comes to the middle first, wherever it is clicked
     slides.forEach((slide, i) => slide.addEventListener('click', event => {

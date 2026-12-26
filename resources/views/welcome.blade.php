@@ -135,9 +135,10 @@
         </ul>
         @if($projects->count() > 1)
             <div class="flex items-center justify-center gap-5 mt-6">
-                <button type="button" data-previous class="w-12 h-12 rounded-full btn-ghost disabled:opacity-30" aria-label="Previous project"><i class="fas fa-arrow-left"></i></button>
+                <button type="button" data-previous class="w-12 h-12 rounded-full btn-ghost" aria-label="Previous project"><i class="fas fa-arrow-left"></i></button>
                 <span data-counter class="t-mid font-semibold tabular-nums min-w-[3.5rem] text-center">1 / {{ $projects->count() }}</span>
-                <button type="button" data-next class="w-12 h-12 rounded-full btn-ghost disabled:opacity-30" aria-label="Next project"><i class="fas fa-arrow-right"></i></button>
+                <button type="button" data-next class="w-12 h-12 rounded-full btn-ghost" aria-label="Next project"><i class="fas fa-arrow-right"></i></button>
+                <button type="button" data-pause class="w-12 h-12 rounded-full btn-ghost" aria-label="Pause the slides"><i class="fas fa-pause"></i></button>
             </div>
         @endif
         </div>
