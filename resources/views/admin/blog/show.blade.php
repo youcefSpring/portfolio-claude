@@ -9,7 +9,7 @@
     <div class="flex-1">
         <h1 class="text-2xl lg:text-3xl font-bold text-gray-900 mb-2">{{ $blog->title }}</h1>
         <div class="flex items-center gap-3 text-gray-600">
-            @if($blog->is_published)
+            @if($blog->isPublished())
                 <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-green-100 text-green-800">Published</span>
             @else
                 <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-yellow-100 text-yellow-800">Draft</span>
@@ -69,7 +69,7 @@
                 <div>
                     <dt class="text-sm font-medium text-gray-900 mb-1">Status</dt>
                     <dd>
-                        @if($blog->is_published)
+                        @if($blog->isPublished())
                             <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-green-100 text-green-800">Published</span>
                         @else
                             <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-yellow-100 text-yellow-800">Draft</span>
@@ -135,8 +135,8 @@
             </div>
             <div class="p-4 lg:p-6">
                 <div class="flex flex-col gap-3">
-                    @if($blog->is_published)
-                        <a href="{{ route('public.blog.show', $blog->slug) }}"
+                    @if($blog->isPublished())
+                        <a href="{{ route('blog.show', $blog) }}"
                            class="inline-flex items-center justify-center px-4 py-2 border border-blue-300 text-blue-700 text-sm font-medium rounded-lg hover:bg-blue-50 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-colors" target="_blank">
                             <i class="fas fa-eye mr-2"></i>View on Site
                         </a>

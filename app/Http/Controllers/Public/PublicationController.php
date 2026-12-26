@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Public;
 use App\Http\Controllers\Controller;
 use App\Models\Publication;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class PublicationController extends Controller
@@ -68,13 +70,15 @@ class PublicationController extends Controller
      */
     public function download(Publication $publication)
     {
-        if (!$publication->publication_file_path || !file_exists(storage_path('app/' . $publication->publication_file_path))) {
-            abort(404, 'Publication file not found.');
-        }
+        $path = $publication->publication_file_path;
 
-        $filePath = storage_path('app/' . $publication->publication_file_path);
-        $fileName = str_replace(' ', '_', $publication->title) . '.pdf';
+        abort_unless($path, 404, 'Publication file not found.');
 
-        return response()->download($filePath, $fileName);
+        // Newer uploads live in public/, older ones on the private disk
+        $file = collect([public_path($path), Storage::disk('local')->path($path)])->first(fn ($file) => is_file($file));
+
+        abort_unless($file, 404, 'Publication file not found.');
+
+        return response()->download($file, (Str::slug(Str::limit($publication->title, 80, '')) ?: 'publication') . '.pdf');
     }
 }

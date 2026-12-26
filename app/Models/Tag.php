@@ -59,7 +59,8 @@ class Tag extends Model
         });
 
         static::updating(function ($tag) {
-            if ($tag->isDirty('name')) {
+            // A slug typed by hand wins over the generated one
+            if ($tag->isDirty('name') && ! $tag->isDirty('slug')) {
                 $tag->slug = Str::slug($tag->name);
             }
         });
@@ -72,6 +73,22 @@ class Tag extends Model
     {
         return $query->where('name', 'like', "%{$name}%")
                     ->orWhere('slug', 'like', "%{$name}%");
+    }
+
+    /**
+     * Scope a query to tags attached to at least one item.
+     */
+    public function scopeUsed($query)
+    {
+        return $query->where(fn ($q) => $q->has('projects')->orHas('blogPosts')->orHas('publications'));
+    }
+
+    /**
+     * Scope a query to tags attached to nothing.
+     */
+    public function scopeUnused($query)
+    {
+        return $query->doesntHave('projects')->doesntHave('blogPosts')->doesntHave('publications');
     }
 
     /**

@@ -15,10 +15,13 @@
                 <i class="fas fa-list-check mr-2"></i>
                 Bulk Actions
             </button>
-            <button class="inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium" onclick="markAllAsRead()">
+            <form method="POST" action="{{ route('admin.contact.mark-all-read') }}">
+                @csrf
+                <button type="submit" class="inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium">
                 <i class="fas fa-eye mr-2"></i>
                 Mark All Read
             </button>
+            </form>
         </div>
     </div>
 
@@ -445,6 +448,11 @@
 
         if (action === 'delete') {
             form.action = '{{ route("admin.contact.bulk-delete") }}';
+            const methodInput = document.createElement('input');
+            methodInput.type = 'hidden';
+            methodInput.name = '_method';
+            methodInput.value = 'DELETE';
+            form.appendChild(methodInput);
         } else {
             form.action = '{{ route("admin.contact.bulk-status") }}';
         }
@@ -476,12 +484,6 @@
 
         document.body.appendChild(form);
         form.submit();
-    }
-
-    function markAllAsRead() {
-        if (confirm('Are you sure you want to mark all messages as read?')) {
-            window.location.href = '{{ route("admin.contact.index") }}?mark_all_read=1';
-        }
     }
 </script>
 @endpush

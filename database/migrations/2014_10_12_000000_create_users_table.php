@@ -27,8 +27,8 @@ return new class extends Migration
             $table->timestamps();
 
             // Indexes
-            $table->index('role', 'idx_role');
-            $table->index('status', 'idx_status');
+            $table->index('role');
+            $table->index('status');
         });
     }
 

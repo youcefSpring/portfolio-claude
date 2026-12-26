@@ -137,7 +137,7 @@
     @endif
 </div>
 
-<x-admin.slide-over>
+<x-admin.slide-over width="max-w-3xl">
     @foreach($applications as $application)
         <div data-item="{{ $application->id }}" class="hidden p-5 space-y-6">
             @include('admin.job-applications._details', ['application' => $application, 'showJob' => true, 'showDelete' => true])

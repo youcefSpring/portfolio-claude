@@ -3,6 +3,8 @@
 namespace App\Http\Requests\Admin;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class StoreTagRequest extends FormRequest
 {
@@ -21,9 +23,12 @@ class StoreTagRequest extends FormRequest
      */
     public function rules(): array
     {
+        $tag = $this->route('tag');
+
         return [
-            'name' => ['required', 'string', 'max:100', 'unique:tags,name'],
-            'slug' => ['nullable', 'string', 'unique:tags,slug'],
+            'name' => ['required', 'string', 'max:100', Rule::unique('tags')->ignore($tag)],
+            // The last rule keeps slugs clear of the fixed /admin/tags/... URLs
+            'slug' => [Rule::requiredIf($this->filled('name')), 'nullable', 'string', 'max:100', Rule::unique('tags')->ignore($tag), Rule::notIn(['create', 'bulk-delete-unused'])],
         ];
     }
 
@@ -36,6 +41,8 @@ class StoreTagRequest extends FormRequest
             'name.required' => 'Tag name is required.',
             'name.max' => 'Tag name cannot exceed 100 characters.',
             'name.unique' => 'A tag with this name already exists.',
+            'slug.required' => 'Please enter a slug using letters or numbers.',
+            'slug.not_in' => 'This slug is reserved. Please choose a different one.',
             'slug.unique' => 'This slug is already taken. Please choose a different one.',
         ];
     }
@@ -45,10 +52,13 @@ class StoreTagRequest extends FormRequest
      */
     protected function prepareForValidation(): void
     {
-        if (empty($this->slug) && $this->name) {
-            $this->merge([
-                'slug' => \Illuminate\Support\Str::slug($this->name),
-            ]);
-        }
+        $tag = $this->route('tag');
+        $name = (string) $this->input('name');
+        $slug = (string) $this->input('slug');
+
+        // Follow the name unless the user typed a slug of their own
+        $renamed = $tag && $slug === $tag->slug && $name !== $tag->name;
+
+        $this->merge(['slug' => Str::slug($slug === '' || $renamed ? $name : $slug)]);
     }
 }

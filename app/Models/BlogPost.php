@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphToMany;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use League\CommonMark\CommonMarkConverter;
 use League\CommonMark\Environment\Environment;
@@ -143,6 +144,13 @@ class BlogPost extends Model
     /**
      * Get reading time estimate.
      */
+    public function getFeaturedImageUrlAttribute(): ?string
+    {
+        return $this->featured_image && Storage::disk('public')->exists($this->featured_image)
+            ? asset('storage/' . $this->featured_image)
+            : null;
+    }
+
     public function getReadingTimeAttribute(): int
     {
         $wordCount = str_word_count(strip_tags($this->content));

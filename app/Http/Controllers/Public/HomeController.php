@@ -12,7 +12,8 @@ use App\Models\Experience;
 use App\Models\Education;
 use App\Models\Skill;
 use App\Models\Publication;
-use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class HomeController extends Controller
@@ -82,11 +83,11 @@ class HomeController extends Controller
      */
     public function about(): View
     {
-        $teacher = User::where('role', 'teacher')
-            ->with(['credentials' => function ($query) {
-                $query->valid()->latest();
-            }])
-            ->first();
+        $teacher = User::siteOwner()?->load([
+            'credentials' => fn ($query) => $query->valid()->latest(),
+            'education' => fn ($query) => $query->orderByDesc('start_date'),
+            'experiences' => fn ($query) => $query->orderByDesc('start_date'),
+        ]);
 
         return view('public.about', compact('teacher'));
     }
@@ -96,15 +97,13 @@ class HomeController extends Controller
      */
     public function downloadCV()
     {
-        $teacher = User::where('role', 'teacher')->first();
+        $teacher = User::siteOwner();
 
-        if (!$teacher || !$teacher->cv_file_path || !file_exists(storage_path('app/' . $teacher->cv_file_path))) {
-            abort(404, 'CV not found.');
-        }
+        abort_unless($teacher?->hasCv(), 404, 'CV not found.');
 
-        $filePath = storage_path('app/' . $teacher->cv_file_path);
-        $fileName = $teacher->name . '_CV.pdf';
-
-        return response()->download($filePath, $fileName);
+        return Storage::disk('local')->download(
+            $teacher->cv_file_path,
+            Str::slug($teacher->name, '_') . '_CV.pdf'
+        );
     }
 }

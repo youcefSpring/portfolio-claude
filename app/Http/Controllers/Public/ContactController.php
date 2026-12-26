@@ -16,7 +16,7 @@ class ContactController extends Controller
      */
     public function show(): View
     {
-        $teacher = User::where('role', 'teacher')->first();
+        $teacher = User::siteOwner();
 
         return view('public.contact', compact('teacher'));
     }

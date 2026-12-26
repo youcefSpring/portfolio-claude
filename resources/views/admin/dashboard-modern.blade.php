@@ -137,9 +137,7 @@
                                             </td>
                                             <td class="py-4 text-gray-700">{{ $course->created_at->format('M j, Y') }}</td>
                                             <td class="py-4">
-                                                <button class="px-4 py-2 bg-blue-50 text-blue-600 rounded-lg text-xs font-medium hover:bg-blue-100 transition-colors">
-                                                    View
-                                                </button>
+                                                <a href="{{ route('admin.courses.show', $course) }}" class="inline-block px-4 py-2 bg-blue-50 text-blue-600 rounded-lg text-xs font-medium hover:bg-blue-100 transition-colors">View</a>
                                             </td>
                                         </tr>
                                     @endforeach
@@ -164,7 +162,7 @@
                                     @endif
                                     <div class="flex items-center justify-between">
                                         <span class="text-xs text-gray-500">{{ $course->created_at->format('M j, Y') }}</span>
-                                        <button class="px-3 py-1 bg-blue-50 text-blue-600 rounded text-xs font-medium">View</button>
+                                        <a href="{{ route('admin.courses.show', $course) }}" class="px-3 py-1 bg-blue-50 text-blue-600 rounded text-xs font-medium">View</a>
                                     </div>
                                 </div>
                             @endforeach

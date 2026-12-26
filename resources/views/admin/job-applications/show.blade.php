@@ -4,7 +4,7 @@
 @section('page-title', 'Application')
 
 @section('content')
-<div class="max-w-2xl">
+<div class="max-w-4xl">
     <a href="{{ route('admin.job-applications.index') }}" class="inline-flex items-center text-sm text-gray-500 hover:text-gray-700 mb-4">
         <i class="fas fa-arrow-left mr-2"></i>All applications
     </a>

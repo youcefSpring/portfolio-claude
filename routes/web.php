@@ -94,7 +94,7 @@ Route::middleware('auth')->group(function () {
 // ADMIN ROUTES (Authentication Required)
 // =========================================================================
 
-Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function () {
+Route::middleware(['auth', 'staff'])->prefix('admin')->name('admin.')->group(function () {
 
     // Dashboard
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
@@ -118,21 +118,22 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function () 
     // Contact Messages Management
     Route::name('contact.')->group(function () {
         Route::get('/contact', [ContactMessageController::class, 'index'])->name('index');
+        // Bulk Operations (registered before {contactMessage} so "bulk-delete" isn't bound as an id)
+        Route::post('/contact/bulk-status', [ContactMessageController::class, 'bulkUpdateStatus'])->name('bulk-status');
+        Route::delete('/contact/bulk-delete', [ContactMessageController::class, 'bulkDelete'])->name('bulk-delete');
+        Route::post('/contact/mark-all-read', [ContactMessageController::class, 'markAllRead'])->name('mark-all-read');
+
         Route::get('/contact/{contactMessage}', [ContactMessageController::class, 'show'])->name('show');
         Route::put('/contact/{contactMessage}/status', [ContactMessageController::class, 'updateStatus'])->name('update-status');
         Route::delete('/contact/{contactMessage}', [ContactMessageController::class, 'destroy'])->name('destroy');
-
-        // Bulk Operations
-        Route::post('/contact/bulk-status', [ContactMessageController::class, 'bulkUpdateStatus'])->name('bulk-status');
-        Route::delete('/contact/bulk-delete', [ContactMessageController::class, 'bulkDelete'])->name('bulk-delete');
     });
 
     // Publications Management
     Route::resource('publications', \App\Http\Controllers\Admin\PublicationController::class);
 
-    // Tags Management
-    Route::resource('tags', \App\Http\Controllers\Admin\TagController::class)->except(['show']);
+    // Tags Management (bulk route first so it isn't bound as a tag)
     Route::delete('/tags/bulk-delete-unused', [\App\Http\Controllers\Admin\TagController::class, 'bulkDeleteUnused'])->name('tags.bulk-delete-unused');
+    Route::resource('tags', \App\Http\Controllers\Admin\TagController::class);
 
     // Skills Management
     Route::resource('skills', SkillController::class);

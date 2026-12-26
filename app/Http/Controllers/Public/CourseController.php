@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Public;
 use App\Http\Controllers\Controller;
 use App\Models\Course;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 
 class CourseController extends Controller
@@ -38,13 +39,10 @@ class CourseController extends Controller
      */
     public function downloadSyllabus(Course $course)
     {
-        if (!$course->syllabus_file_path || !file_exists(storage_path('app/' . $course->syllabus_file_path))) {
-            abort(404, 'Syllabus not found.');
-        }
+        $disk = Storage::disk('public');
 
-        $filePath = storage_path('app/' . $course->syllabus_file_path);
-        $fileName = $course->title . '_Syllabus.pdf';
+        abort_unless($course->syllabus_file_path && $disk->exists($course->syllabus_file_path), 404, 'Syllabus not found.');
 
-        return response()->download($filePath, $fileName);
+        return $disk->download($course->syllabus_file_path, $course->slug . '-syllabus.pdf');
     }
 }

@@ -31,8 +31,8 @@
                                     <span class="badge bg-info">Read</span>
                                 @elseif($contactMessage->status === 'replied')
                                     <span class="badge bg-success">Replied</span>
-                                @elseif($contactMessage->status === 'archived')
-                                    <span class="badge bg-secondary">Archived</span>
+                                @elseif($contactMessage->status === 'spam')
+                                    <span class="badge bg-secondary">Spam</span>
                                 @endif
                             </div>
                         </div>
@@ -110,12 +110,12 @@
                             <div>
                                 <form method="POST" action="{{ route('admin.contact.update-status', $contactMessage) }}" class="d-inline">
                                     @csrf
-                                    @method('PATCH')
+                                    @method('PUT')
                                     <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
                                         <option value="unread" {{ $contactMessage->status === 'unread' ? 'selected' : '' }}>Unread</option>
                                         <option value="read" {{ $contactMessage->status === 'read' ? 'selected' : '' }}>Read</option>
                                         <option value="replied" {{ $contactMessage->status === 'replied' ? 'selected' : '' }}>Replied</option>
-                                        <option value="archived" {{ $contactMessage->status === 'archived' ? 'selected' : '' }}>Archived</option>
+                                        <option value="spam" {{ $contactMessage->status === 'spam' ? 'selected' : '' }}>Spam</option>
                                     </select>
                                 </form>
                             </div>
@@ -143,11 +143,11 @@
 
                             <form method="POST" action="{{ route('admin.contact.update-status', $contactMessage) }}">
                                 @csrf
-                                @method('PATCH')
-                                <input type="hidden" name="status" value="{{ $contactMessage->status === 'archived' ? 'read' : 'archived' }}">
+                                @method('PUT')
+                                <input type="hidden" name="status" value="{{ $contactMessage->status === 'spam' ? 'read' : 'spam' }}">
                                 <button type="submit" class="btn btn-outline-warning w-100">
-                                    <i class="bi bi-archive me-2"></i>
-                                    {{ $contactMessage->status === 'archived' ? 'Unarchive' : 'Archive' }}
+                                    <i class="bi bi-exclamation-octagon me-2"></i>
+                                    {{ $contactMessage->status === 'spam' ? 'Not spam' : 'Mark as spam' }}
                                 </button>
                             </form>
 
@@ -173,7 +173,7 @@ document.addEventListener('DOMContentLoaded', function() {
     // Mark message as read when viewing (if it's unread)
     @if($contactMessage->status === 'unread')
         fetch("{{ route('admin.contact.update-status', $contactMessage) }}", {
-            method: 'PATCH',
+            method: 'PUT',
             headers: {
                 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content'),
                 'Content-Type': 'application/json'
@@ -189,15 +189,15 @@ document.addEventListener('DOMContentLoaded', function() {
 
         if (message.trim()) {
             // Open email client with pre-filled content
-            const subject = encodeURIComponent('Re: {{ $contactMessage->subject ?: "Your message" }}');
-            const body = encodeURIComponent(message + '\n\n---\nOriginal message:\n{{ addslashes($contactMessage->message) }}');
+            const subject = encodeURIComponent(@js('Re: ' . ($contactMessage->subject ?: 'Your message')));
+            const body = encodeURIComponent(message + '\n\n---\nOriginal message:\n' + @js($contactMessage->message));
             const mailto = `mailto:{{ $contactMessage->email }}?subject=${subject}&body=${body}`;
 
             window.open(mailto);
 
             // Update status to replied
             fetch("{{ route('admin.contact.update-status', $contactMessage) }}", {
-                method: 'PATCH',
+                method: 'PUT',
                 headers: {
                     'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content'),
                     'Content-Type': 'application/json'

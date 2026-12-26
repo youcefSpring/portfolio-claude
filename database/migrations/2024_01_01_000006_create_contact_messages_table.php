@@ -23,9 +23,9 @@ return new class extends Migration
             $table->timestamps();
 
             // Indexes
-            $table->index('status', 'idx_status');
-            $table->index('created_at', 'idx_created_at');
-            $table->index('email', 'idx_email');
+            $table->index('status');
+            $table->index('created_at');
+            $table->index('email');
         });
     }
 

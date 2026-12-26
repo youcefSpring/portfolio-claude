@@ -117,6 +117,17 @@ class ContactMessageController extends Controller
     }
 
     /**
+     * Mark every unread message as read.
+     */
+    public function markAllRead(): RedirectResponse
+    {
+        $count = ContactMessage::unread()->update(['status' => 'read']);
+
+        return redirect()->route('admin.contact.index')
+            ->with('success', "{$count} messages marked as read.");
+    }
+
+    /**
      * Bulk delete multiple messages.
      */
     public function bulkDelete(Request $request): RedirectResponse

@@ -17,7 +17,7 @@ return new class extends Migration
             $table->integer('expiration');
 
             // Indexes
-            $table->index('expiration', 'idx_expiration');
+            $table->index('expiration');
         });
     }
 

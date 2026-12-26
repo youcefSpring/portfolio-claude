@@ -23,8 +23,8 @@ return new class extends Migration
             $table->timestamps();
 
             // Indexes
-            $table->index('user_id', 'idx_user_id');
-            $table->index('issue_date', 'idx_issue_date');
+            $table->index('user_id');
+            $table->index('issue_date');
         });
     }
 

@@ -26,9 +26,9 @@ return new class extends Migration
             $table->timestamps();
 
             // Indexes
-            $table->index('user_id', 'idx_user_id');
-            $table->index('date_completed', 'idx_date_completed');
-            $table->index('status', 'idx_status');
+            $table->index('user_id');
+            $table->index('date_completed');
+            $table->index('status');
         });
     }
 

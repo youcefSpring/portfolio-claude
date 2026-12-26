@@ -43,7 +43,7 @@
         }
 
         h1, h2, h3, h4, h5, h6 {
-            font-family: 'Poppins', sans-serif;
+            font-family: 'Space Grotesk', 'Inter', sans-serif;
         }
 
         /* Sidebar transitions */
@@ -66,6 +66,24 @@
         .card-hover:hover {
             transform: translateY(-2px);
             box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+        }
+
+        /* Modal, side panel and confirm dialog (native <dialog>) */
+        .crud-dialog { padding: 0; }
+        .crud-dialog::backdrop { background: rgba(15, 23, 42, .5); }
+        .crud-dialog[open] { animation: crud-rise .18s ease-out; }
+        .crud-panel[open] { animation-name: crud-slide; }
+        .crud-dialog [aria-invalid] { border-color: #dc2626; }
+        html:has(dialog[open]) { overflow: hidden; }
+
+        #toasts { position: fixed; inset: auto 1rem 1rem auto; margin: 0; padding: 0; border: 0; background: transparent; overflow: visible; }
+        .crud-toast { margin-top: .5rem; animation: crud-rise .18s ease-out; }
+
+        @keyframes crud-rise { from { opacity: 0; transform: translateY(8px); } }
+        @keyframes crud-slide { from { transform: translateX(100%); } }
+
+        @media (prefers-reduced-motion: reduce) {
+            .crud-dialog[open], .crud-toast { animation: none; }
         }
 
         /* Mobile sidebar */
@@ -188,7 +206,8 @@
                 ['admin.tags.index', 'admin.tags.*', 'fa-tags', 'Tags'],
             ];
             $contentOpen = collect($contentLinks)->contains(fn ($link) => request()->routeIs($link[1]));
-            $unreadMessages = $stats['unread_messages'] ?? 0;
+            $unreadMessages = \App\Models\ContactMessage::unread()->count();
+            $currentUser = auth()->user();
         @endphp
 
         <!-- Navigation Menu -->
@@ -229,10 +248,9 @@
         <!-- Sidebar Footer -->
         <a href="{{ route('admin.profile.edit') }}" class="block w-full p-4 border-t border-slate-700 shrink-0 hover:bg-slate-700 transition-colors {{ request()->routeIs('admin.profile.*') ? 'bg-slate-700' : '' }}">
             <div class="flex items-center">
-                <img src="https://images.unsplash.com/photo-1580489944761-15a19d654956?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=200&q=80"
-                     alt="User" class="w-10 h-10 rounded-full mr-3 shrink-0">
+                <x-admin.avatar :user="$currentUser" class="w-10 h-10 mr-3" />
                 <div class="menu-text min-w-0">
-                    <h6 class="text-sm font-medium truncate">Dr. Sarah Johnson</h6>
+                    <h6 class="text-sm font-medium truncate">{{ $currentUser->name }}</h6>
                     <p class="text-xs text-gray-400">Profile settings</p>
                 </div>
             </div>
@@ -257,18 +275,19 @@
                 <div class="flex items-center space-x-4 shrink-0">
                     <!-- Notifications -->
                     <div class="relative">
-                        <button class="text-gray-600 hover:text-gray-900 relative">
+                        <a href="{{ route('admin.contact.index', ['status' => 'unread']) }}" class="block text-gray-600 hover:text-gray-900 relative" aria-label="{{ $unreadMessages }} unread {{ Str::plural('message', $unreadMessages) }}">
                             <i class="fas fa-bell text-xl"></i>
-                            <span class="absolute -top-2 -right-2 bg-red-500 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center">3</span>
-                        </button>
+                            @if($unreadMessages)
+                                <span class="absolute -top-2 -right-2 bg-red-500 text-white text-xs rounded-full h-5 min-w-5 px-1 flex items-center justify-center">{{ $unreadMessages > 99 ? '99+' : $unreadMessages }}</span>
+                            @endif
+                        </a>
                     </div>
 
                     <!-- User Dropdown -->
                     <div class="relative group" id="userMenu">
                         <button type="button" id="userMenuButton" class="flex items-center space-x-2 text-gray-700 hover:text-gray-900">
-                            <img src="https://images.unsplash.com/photo-1580489944761-15a19d654956?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=200&q=80"
-                                 alt="User" class="w-8 h-8 rounded-full">
-                            <span class="hidden md:block text-sm font-medium">Dr. Sarah Johnson</span>
+                            <x-admin.avatar :user="$currentUser" class="w-8 h-8" />
+                            <span class="hidden md:block text-sm font-medium">{{ $currentUser->name }}</span>
                             <i class="fas fa-chevron-down text-xs"></i>
                         </button>
 
@@ -303,6 +322,18 @@
             @yield('content')
         </div>
     </div>
+
+    <!-- Shared confirm dialog and toasts, used by admin-crud.js -->
+    <dialog id="crud-confirm" class="crud-dialog w-[calc(100%-2rem)] max-w-sm m-auto rounded-2xl shadow-2xl bg-white" aria-labelledby="crud-confirm-question">
+        <form method="dialog" class="p-6">
+            <p id="crud-confirm-question" data-question class="text-gray-900 font-medium break-words"></p>
+            <div class="flex justify-end gap-3 mt-6">
+                <button value="" autofocus class="px-4 py-2 text-gray-700 rounded-lg hover:bg-gray-100 font-medium">Cancel</button>
+                <button value="yes" data-yes class="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 font-medium"></button>
+            </div>
+        </form>
+    </dialog>
+    <div id="toasts" popover="manual" role="status"></div>
 
     <!-- JavaScript -->
     <script>
@@ -414,6 +445,8 @@
 
     <!-- App JavaScript -->
     <script src="{{ asset('js/app.js') }}"></script>
+    <script src="{{ asset('js/vendor/jquery-3.7.1.min.js') }}"></script>
+    <script src="{{ asset('js/admin-crud.js') }}?v={{ filemtime(public_path('js/admin-crud.js')) }}"></script>
 
     @yield('scripts')
     @stack('scripts')

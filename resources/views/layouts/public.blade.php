@@ -170,6 +170,36 @@
             border-top: 1px solid var(--border);
         }
 
+        .field {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: .75rem;
+            color: var(--text-hi);
+            padding: .75rem 1rem;
+            font-size: .875rem;
+        }
+        .field:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+        .field::placeholder { color: var(--text-low); }
+        .field option { background: var(--bg); color: var(--text-hi); }
+
+        /* Rich text written in the admin (blog posts) */
+        .article { line-height: 1.8; overflow-wrap: break-word; }
+        .article > * + * { margin-top: 1.25rem; }
+        .article h1, .article h2, .article h3, .article h4 { color: var(--text-hi); font-weight: 700; line-height: 1.3; margin-top: 2.25rem; }
+        .article h1, .article h2 { font-size: 1.6rem; }
+        .article h3, .article h4 { font-size: 1.25rem; }
+        .article a { color: var(--accent); text-decoration: underline; }
+        .article strong { color: var(--text-hi); }
+        .article ul { list-style: disc; padding-left: 1.5rem; }
+        .article ol { list-style: decimal; padding-left: 1.5rem; }
+        .article blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; }
+        .article code { background: var(--accent-soft); border-radius: .3rem; padding: .1rem .35rem; font-size: .9em; }
+        .article pre { background: #0f172a; color: #e2e8f0; border-radius: .75rem; padding: 1rem 1.25rem; overflow-x: auto; }
+        .article pre code { background: none; padding: 0; }
+        .article img { max-width: 100%; border-radius: .75rem; }
+        .article table { display: block; overflow-x: auto; }
+        .article th, .article td { border: 1px solid var(--border); padding: .5rem .75rem; text-align: left; }
+
         .prose-plain { line-height: 1.75; white-space: pre-line; }
 
         html { scroll-behavior: smooth; }
@@ -232,6 +262,21 @@
 
         const nav = document.getElementById('nav');
         window.addEventListener('scroll', () => nav.classList.toggle('nav-scrolled', window.scrollY > 40), { passive: true });
+    </script>
+
+    <script>
+        // Copy buttons: data-copy holds the text, the inner span shows the result
+        document.querySelectorAll('[data-copy]').forEach(button => button.addEventListener('click', async () => {
+            const label = button.querySelector('span');
+            const original = button.dataset.label ??= label.textContent;
+            try {
+                await navigator.clipboard.writeText(button.dataset.copy);
+                label.textContent = 'Copied';
+            } catch {
+                label.textContent = 'Copy failed';
+            }
+            setTimeout(() => label.textContent = original, 2000);
+        }));
     </script>
 
     @stack('scripts')

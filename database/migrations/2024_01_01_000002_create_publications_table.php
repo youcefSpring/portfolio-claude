@@ -25,9 +25,9 @@ return new class extends Migration
             $table->timestamps();
 
             // Indexes
-            $table->index('user_id', 'idx_user_id');
-            $table->index('year', 'idx_year');
-            $table->index('journal', 'idx_journal');
+            $table->index('user_id');
+            $table->index('year');
+            $table->index('journal');
         });
     }
 

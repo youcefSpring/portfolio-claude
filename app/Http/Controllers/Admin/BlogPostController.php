@@ -61,7 +61,7 @@ class BlogPostController extends Controller
         // Handle featured image upload
         if ($request->hasFile('featured_image')) {
             $data['featured_image'] = $request->file('featured_image')
-                ->store('images/blog', 'local');
+                ->store('images/blog', 'public');
         }
 
         $post = BlogPost::create($data);
@@ -108,11 +108,13 @@ class BlogPostController extends Controller
         if ($request->hasFile('featured_image')) {
             // Delete old image
             if ($blog->featured_image) {
+                // Older images were uploaded to the private disk
+                Storage::disk('public')->delete($blog->featured_image);
                 Storage::disk('local')->delete($blog->featured_image);
             }
 
             $data['featured_image'] = $request->file('featured_image')
-                ->store('images/blog', 'local');
+                ->store('images/blog', 'public');
         }
 
         $blog->update($data);
@@ -135,6 +137,8 @@ class BlogPostController extends Controller
 
         // Delete featured image
         if ($blog->featured_image) {
+            // Older images were uploaded to the private disk
+            Storage::disk('public')->delete($blog->featured_image);
             Storage::disk('local')->delete($blog->featured_image);
         }
 

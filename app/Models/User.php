@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Storage;
 
 class User extends Authenticatable
 {
@@ -130,6 +131,33 @@ class User extends Authenticatable
     public function jobOffers(): HasMany
     {
         return $this->hasMany(JobOffer::class);
+    }
+
+    /**
+     * The person this portfolio is about: the admin, or a teacher account if there is none.
+     */
+    public static function siteOwner(): ?self
+    {
+        return static::where('role', 'admin')->first()
+            ?? static::where('role', 'teacher')->first();
+    }
+
+    public function getAvatarUrlAttribute(): ?string
+    {
+        return $this->profile_picture ? asset('storage/' . $this->profile_picture) : null;
+    }
+
+    public function getInitialsAttribute(): string
+    {
+        return collect(preg_split('/\s+/', trim($this->name)))
+            ->take(2)
+            ->map(fn ($word) => mb_strtoupper(mb_substr($word, 0, 1)))
+            ->implode('');
+    }
+
+    public function hasCv(): bool
+    {
+        return $this->cv_file_path && Storage::disk('local')->exists($this->cv_file_path);
     }
 
     /**

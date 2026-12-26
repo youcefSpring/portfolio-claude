@@ -19,8 +19,8 @@ return new class extends Migration
             $table->timestamp('created_at')->nullable();
 
             // Indexes
-            $table->index('tag_id', 'idx_tag_id');
-            $table->index(['taggable_type', 'taggable_id'], 'idx_taggable');
+            $table->index('tag_id');
+            $table->index(['taggable_type', 'taggable_id']);
             $table->unique(['tag_id', 'taggable_type', 'taggable_id'], 'unique_tag_taggable');
         });
     }

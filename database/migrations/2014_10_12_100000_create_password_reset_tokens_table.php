@@ -17,7 +17,7 @@ return new class extends Migration
             $table->timestamp('created_at')->nullable();
 
             // Indexes
-            $table->index('token', 'idx_token');
+            $table->index('token');
         });
     }
 

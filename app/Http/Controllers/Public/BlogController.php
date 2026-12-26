@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\BlogPost;
 use App\Models\Tag;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\View\View;
 
 class BlogController extends Controller
@@ -41,24 +42,23 @@ class BlogController extends Controller
             });
         }
 
-        $posts = $query->latest('published_at')->paginate(6);
+        $posts = $query->latest('published_at')->paginate(6)->withQueryString();
 
         // Get available tags for filtering
         $tags = Tag::whereHas('blogPosts', function ($q) {
             $q->published();
         })->orderBy('name')->get();
 
-        // Get archive dates (year/month combinations)
+        // Months that have posts. Grouped in PHP so it works on any database.
         $archives = BlogPost::published()
-            ->selectRaw('YEAR(published_at) as year, MONTH(published_at) as month, COUNT(*) as count')
-            ->groupBy('year', 'month')
-            ->orderBy('year', 'desc')
-            ->orderBy('month', 'desc')
-            ->get()
-            ->map(function ($item) {
-                $item->month_name = date('F', mktime(0, 0, 0, $item->month, 1));
-                return $item;
-            });
+            ->latest('published_at')
+            ->pluck('published_at')
+            ->countBy(fn ($date) => $date->format('Y-m'))
+            ->map(fn ($count, $month) => (object) [
+                'date' => Carbon::createFromFormat('Y-m-d', $month . '-01'),
+                'count' => $count,
+            ])
+            ->values();
 
         return view('public.blog.index', compact('posts', 'tags', 'archives'));
     }

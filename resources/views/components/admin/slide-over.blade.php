@@ -6,11 +6,11 @@
     visible rows, and the open item is restored after a form inside it
     submits and redirects back.
 --}}
-@props(['id' => 'slide-over'])
+@props(['id' => 'slide-over', 'width' => 'max-w-lg'])
 
 <div id="{{ $id }}" data-slide-over class="fixed inset-0 z-50 hidden" aria-modal="true" role="dialog">
     <div data-close-panel class="absolute inset-0 bg-gray-900/40"></div>
-    <div data-panel-body class="absolute inset-y-0 right-0 w-full max-w-lg bg-white shadow-xl flex flex-col translate-x-full transition-transform duration-200">
+    <div data-panel-body class="absolute inset-y-0 right-0 w-full {{ $width }} bg-white shadow-xl flex flex-col translate-x-full transition-transform duration-200">
         <div class="flex items-center justify-between px-5 py-4 border-b border-gray-100">
             <div class="flex items-center gap-2">
                 <button type="button" data-step="-1" class="w-8 h-8 rounded-lg border border-gray-200 text-gray-500 hover:bg-gray-50" title="Previous (↑)"><i class="fas fa-chevron-up text-xs"></i></button>
