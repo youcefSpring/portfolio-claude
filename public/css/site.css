@@ -140,6 +140,38 @@ html:has(dialog[open]) { overflow: hidden; }
     ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
 
+/* Project stages. site.js sets --open (stack opens), --covered (next stage slides over), --mx, --my (pointer) */
+.stages { display: grid; gap: 2rem; }
+.stage { --open: 1; --covered: 0; --mx: 0; --my: 0; --gap: 46px; --plate-w: 210px; --plate-h: 150px; }
+.stage-panel { position: relative; overflow: hidden; display: grid; border: 1px solid var(--border); border-radius: 2rem; background: radial-gradient(60% 80% at 75% 45%, color-mix(in srgb, var(--accent) 20%, var(--card)), var(--card)); transform: scale(calc(1 - var(--covered) * .08)); will-change: transform; transform-origin: 50% 0; }
+.stage-panel::after { content: ''; position: absolute; inset: 0; background: var(--bg); opacity: calc(var(--covered) * .6); pointer-events: none; }
+.stage-text { position: relative; padding: 0 1.5rem 2rem; }
+.stage-view { order: -1; height: 25rem; perspective: 1500px; display: grid; place-items: center; }
+.stack { position: relative; width: var(--plate-w); height: var(--plate-h); transform-style: preserve-3d; will-change: transform;
+    transform: translateY(calc(var(--count) * var(--gap) * .38 * var(--open))) rotateX(calc(57deg - var(--my) * 14deg)) rotateZ(calc(-78deg + var(--open) * 42deg + var(--mx) * 22deg)); }
+.layer { position: absolute; inset: 0; border-radius: 1rem; border: 1.5px solid var(--border-strong); background: color-mix(in srgb, var(--accent) 9%, var(--card)); color: var(--text-hi); transform: translateZ(calc(var(--level) * (5px + var(--gap) * var(--open)))); box-shadow: -10px 14px 24px rgba(0, 0, 0, .28); }
+.layer > span { position: absolute; left: .9rem; right: .6rem; bottom: .6rem; display: flex; align-items: center; gap: .5rem; font-weight: 700; font-size: 1rem; line-height: 1.15; }
+.layer > span img, .layer > span i { width: 1.35rem; height: 1.35rem; line-height: 1.35rem; flex: none; }
+.layer-screen { overflow: hidden; display: flex; flex-direction: column; background: var(--accent); color: var(--on-accent); }
+.layer-screen img { flex: 1; min-height: 0; width: 100%; object-fit: cover; object-position: top; }
+.layer-screen strong { margin: auto 1rem 1rem; font-size: 1.25rem; line-height: 1.1; font-weight: 800; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.layer-bar { flex: none; display: flex; gap: .3rem; padding: .55rem .8rem; background: rgba(0, 0, 0, .22); }
+.layer-bar i { width: .5rem; height: .5rem; border-radius: 50%; background: currentColor; opacity: .75; }
+.layer:not(.layer-screen)::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--accent); opacity: 0; }
+.live .layer:not(.layer-screen)::before { animation: layer-signal 3.2s calc(var(--turn) * .28s) infinite; }
+@keyframes layer-signal { 0%, 22%, 100% { opacity: 0; } 8% { opacity: .42; } }
+@media (min-width: 1024px) {
+    .stages { gap: 6rem; }
+    .stage { --gap: 62px; --plate-w: 310px; --plate-h: 215px; }
+    .stage-panel { grid-template-columns: 1fr 1fr; align-items: center; min-height: 36rem; }
+    .stage-text { padding: 3rem 0 3rem 3.5rem; }
+    .stage-view { order: 0; height: 36rem; }
+    .layer > span { font-size: 1.25rem; left: 1.2rem; bottom: .8rem; }
+    .layer > span img, .layer > span i { width: 1.7rem; height: 1.7rem; line-height: 1.7rem; }
+    .layer-screen strong { font-size: 1.75rem; margin: auto 1.3rem 1.3rem; }
+}
+@media (min-width: 1024px) and (min-height: 680px) and (prefers-reduced-motion: no-preference) { .stage { position: sticky; top: 5.5rem; } }
+
 /* Section animations (public/js/scenes.js) */
 :root { --scene-line: rgba(214, 232, 236, .22); }
 html.light { --scene-line: rgba(12, 32, 38, .2); }

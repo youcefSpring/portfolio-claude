@@ -337,6 +337,34 @@
 
     /* ---------- Project panel ---------- */
 
+    // Project stages: scrolling opens each 3D stack, and the next stage covers the last one
+    const stages = $$('[data-stage]');
+    if (stages.length && !calm) {
+        let queued = false;
+        const clamp = value => Math.max(0, Math.min(1, value));
+        const update = () => {
+            queued = false;
+            const boxes = stages.map(stage => stage.getBoundingClientRect());
+            stages.forEach((stage, i) => {
+                if (boxes[i].bottom < -200 || boxes[i].top > innerHeight + 200) return stage.classList.remove('live');
+                const next = boxes[i + 1];
+                stage.classList.add('live');
+                stage.style.setProperty('--open', clamp((innerHeight * .85 - boxes[i].top) / (innerHeight * .6)).toFixed(3));
+                stage.style.setProperty('--covered', next ? clamp((boxes[i].bottom - next.top) / boxes[i].height).toFixed(3) : 0);
+            });
+        };
+        const queue = () => { if (!queued) { queued = true; requestAnimationFrame(update); } };
+        addEventListener('scroll', queue, { passive: true });
+        addEventListener('resize', queue);
+        $$('[data-mode]').forEach(button => button.addEventListener('click', () => setTimeout(queue, 50)));
+        stages.forEach(stage => stage.addEventListener('pointermove', event => {
+            const box = stage.getBoundingClientRect();
+            stage.style.setProperty('--mx', ((event.clientX - box.left) / box.width - .5).toFixed(3));
+            stage.style.setProperty('--my', ((event.clientY - box.top) / box.height - .5).toFixed(3));
+        }));
+        update();
+    }
+
     const sheet = document.getElementById('sheet');
     if (sheet) {
         $$('[data-sheet]').forEach(button => button.addEventListener('click', () => {

@@ -102,23 +102,11 @@
 <div id="sections">
     @if($projects->count())
     <x-public.section id="projects" scene="lifecycle" title="Projects" engineer="1" teacher="5">
-        <div class="grid md:grid-cols-2 lg:grid-cols-6 gap-6">
+        @php $known = \App\Models\Skill::all()->keyBy(fn ($skill) => Str::lower($skill->name)); @endphp
+        <div class="stages">
             @foreach($projects as $project)
                 @php $tech = $project->skills->pluck('name')->whenEmpty(fn () => collect(explode(',', (string) $project->technologies_used))->map(fn ($t) => trim($t))->filter()); @endphp
-                <button type="button" data-sheet="project-{{ $project->id }}" data-reveal
-                        class="card group rounded-2xl overflow-hidden text-left flex flex-col {{ $loop->index < 2 ? 'lg:col-span-3' : 'lg:col-span-2' }} {{ $loop->first && $projects->count() === 1 ? 'md:col-span-2 lg:col-span-6' : '' }}">
-                    @if(! empty($project->images[0]))
-                        <img src="{{ asset($project->images[0]) }}" alt="" loading="lazy" class="w-full {{ $loop->index < 2 ? 'h-64' : 'h-44' }} object-cover">
-                    @endif
-                    <span class="p-6 lg:p-7 flex flex-col flex-1">
-                        <span class="display text-xl font-bold t-hi">{{ $project->title }}</span>
-                        <span class="mt-3 leading-relaxed">{{ Str::limit($project->description, $loop->index < 2 ? 190 : 110) }}</span>
-                        @if($tech->isNotEmpty())
-                            <span class="mt-5 text-sm t-low">{{ $tech->take(5)->join(' · ') }}</span>
-                        @endif
-                        <span class="mt-auto pt-6 text-sm font-semibold accent">See details <i class="fas fa-arrow-right ml-1 text-xs transition-transform group-hover:translate-x-1"></i></span>
-                    </span>
-                </button>
+                <x-public.project-stage :project="$project" :tech="$tech" :known="$known" />
 
                 <template id="project-{{ $project->id }}">
                     @foreach($project->images ?? [] as $image)
