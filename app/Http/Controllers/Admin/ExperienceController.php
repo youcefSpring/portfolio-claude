@@ -2,63 +2,69 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Admin\Concerns\RespondsToCrud;
 use App\Http\Controllers\Controller;
 use App\Models\Experience;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class ExperienceController extends Controller
 {
-    /**
-     * Display all experience entries.
-     */
-    public function index(): View
-    {
-        $experiences = Experience::orderBy('start_date', 'desc')->get();
+    use RespondsToCrud;
 
-        return view('admin.experiences.index', compact('experiences'));
+    public function index(Request $request): View|JsonResponse
+    {
+        $data = ['entries' => Experience::orderByDesc('is_current')->orderByDesc('start_date')->get()];
+
+        return $request->ajax()
+            ? $this->fragment('admin.experiences._list', $data)
+            : view('admin.experiences.index', $data);
     }
 
-    /**
-     * Store a new experience entry.
-     */
-    public function store(Request $request): RedirectResponse
+    public function create(Request $request): JsonResponse|RedirectResponse
     {
-        $data = $this->validated($request);
-        $data['user_id'] = auth()->id();
-
-        Experience::create($data);
-
-        return redirect()->route('admin.experiences.index')
-            ->with('success', 'Experience entry created successfully.');
+        return $request->ajax()
+            ? $this->fragment('admin.experiences._form', ['experience' => new Experience], 'Add experience')
+            : $this->openOnIndex('admin.experiences.index', 'create');
     }
 
-    /**
-     * Update an experience entry.
-     */
-    public function update(Request $request, Experience $experience): RedirectResponse
+    public function show(Request $request, Experience $experience): JsonResponse|RedirectResponse
+    {
+        return $request->ajax()
+            ? $this->fragment('admin.experiences._panel', ['experience' => $experience], $experience->position)
+            : $this->openOnIndex('admin.experiences.index', 'show:' . $experience->getRouteKey());
+    }
+
+    public function edit(Request $request, Experience $experience): JsonResponse|RedirectResponse
+    {
+        return $request->ajax()
+            ? $this->fragment('admin.experiences._form', ['experience' => $experience], 'Edit experience')
+            : $this->openOnIndex('admin.experiences.index', 'edit:' . $experience->getRouteKey());
+    }
+
+    public function store(Request $request): JsonResponse|RedirectResponse
+    {
+        Experience::create($this->validated($request) + ['user_id' => $request->user()->id]);
+
+        return $this->outcome($request, 'admin.experiences.index', 'Experience entry created successfully.');
+    }
+
+    public function update(Request $request, Experience $experience): JsonResponse|RedirectResponse
     {
         $experience->update($this->validated($request));
 
-        return redirect()->route('admin.experiences.index')
-            ->with('success', 'Experience entry updated successfully.');
+        return $this->outcome($request, 'admin.experiences.index', 'Experience entry updated successfully.');
     }
 
-    /**
-     * Delete an experience entry.
-     */
-    public function destroy(Experience $experience): RedirectResponse
+    public function destroy(Request $request, Experience $experience): JsonResponse|RedirectResponse
     {
         $experience->delete();
 
-        return redirect()->route('admin.experiences.index')
-            ->with('success', 'Experience entry deleted successfully.');
+        return $this->outcome($request, 'admin.experiences.index', 'Experience entry deleted successfully.');
     }
 
-    /**
-     * Shared validation. A current role has no end date.
-     */
     private function validated(Request $request): array
     {
         $data = $request->validate([

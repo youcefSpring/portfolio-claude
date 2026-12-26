@@ -6,22 +6,10 @@
     @section('meta_description', Str::limit($jobOffer->description, 160))
 @endif
 
-@push('styles')
-<style>
-    .field {
-        background: var(--card);
-        border: 1px solid var(--border);
-        color: var(--text-hi);
-    }
-    .field:focus { outline: none; border-color: var(--border-strong); }
-    .field-error { border-color: #ef4444; }
-</style>
-@endpush
-
 @section('content')
 <!-- Header -->
-<header class="relative overflow-hidden aurora pt-24 pb-8 lg:pt-28 lg:pb-10">
-    <div class="absolute inset-0 grid-bg"></div>
+<header class="relative overflow-hidden page-head pt-24 pb-8 lg:pt-28 lg:pb-10">
+    <canvas data-terrain class="terrain" aria-hidden="true"></canvas>
 
     <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <nav class="flex items-center gap-2 text-xs t-low mb-3">
@@ -85,7 +73,7 @@
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         @foreach($jobOffer->images as $image)
                             <button type="button" class="group overflow-hidden rounded-xl border border-base"
-                                    onclick="openModal('{{ asset('storage/' . $image) }}')">
+                                    data-zoom="{{ asset('storage/' . $image) }}" aria-label="Enlarge picture {{ $loop->iteration }}">
                                 <img src="{{ asset('storage/' . $image) }}" alt="{{ $jobOffer->title }}" loading="lazy"
                                      class="w-full h-48 md:h-64 object-cover group-hover:scale-105 transition-transform duration-500">
                             </button>
@@ -252,42 +240,32 @@
     </div>
 </section>
 
-<!-- Image modal -->
-<div id="imageModal" class="fixed inset-0 z-[100] hidden flex items-center justify-center bg-black/90 p-4" onclick="closeModal()">
-    <button type="button" aria-label="Close" class="absolute top-6 right-6 text-white text-3xl hover:text-gray-300 transition-colors">
-        <i class="fas fa-xmark"></i>
-    </button>
-    <img id="modalImage" src="" alt="Full size image" class="max-w-full max-h-full rounded shadow-2xl object-contain">
-</div>
+<dialog id="zoom" aria-label="Enlarged picture" class="m-auto max-w-[95vw] max-h-[95vh] bg-transparent backdrop:bg-black/90">
+    <form method="dialog"><button aria-label="Close" class="block"><img src="" alt="{{ $jobOffer->title }}" class="max-w-full max-h-[92vh] rounded-xl object-contain"></button></form>
+</dialog>
 @endsection
 
 @push('scripts')
 <script>
     document.getElementById('cv_file')?.addEventListener('change', function () {
-        const file = this.files[0];
-        if (file && file.size > 5 * 1024 * 1024) {
-            alert('File size must not exceed 5MB. Please choose a smaller file.');
-            this.value = '';
-        }
+        const tooBig = this.files[0] && this.files[0].size > 5 * 1024 * 1024;
+        this.setCustomValidity(tooBig ? 'This file is larger than 5 MB. Please choose a smaller one.' : '');
+        this.reportValidity();
     });
 
-    document.getElementById('applicationForm')?.addEventListener('submit', function (e) {
-        if (!confirm('Are you sure you want to submit this application? Please review your information before proceeding.')) {
-            e.preventDefault();
-        }
+    // One click, one application
+    document.getElementById('applicationForm')?.addEventListener('submit', function () {
+        const button = this.querySelector('[type=submit]');
+        button.disabled = true;
+        button.textContent = 'Sending…';
     });
+    addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
 
-    function openModal(src) {
-        document.getElementById('modalImage').src = src;
-        document.getElementById('imageModal').classList.remove('hidden');
-        document.body.style.overflow = 'hidden';
-    }
-
-    function closeModal() {
-        document.getElementById('imageModal').classList.add('hidden');
-        document.body.style.overflow = '';
-    }
-
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+    const zoom = document.getElementById('zoom');
+    document.querySelectorAll('[data-zoom]').forEach(button => button.addEventListener('click', () => {
+        zoom.querySelector('img').src = button.dataset.zoom;
+        zoom.showModal();
+    }));
+    zoom.addEventListener('click', event => { if (event.target === zoom) zoom.close(); });
 </script>
 @endpush

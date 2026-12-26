@@ -2,152 +2,102 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Admin\Concerns\RespondsToCrud;
+use App\Http\Controllers\Admin\Concerns\StoresPublicFiles;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreBlogPostRequest;
 use App\Models\BlogPost;
 use App\Models\Tag;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\View\View;
-use Illuminate\Support\Facades\Storage;
 
 class BlogPostController extends Controller
 {
-    /**
-     * Create a new controller instance.
-     */
+    use RespondsToCrud, StoresPublicFiles;
 
-
-    /**
-     * Display a listing of blog posts.
-     */
-    public function index(Request $request): View
+    public function index(Request $request): View|JsonResponse
     {
-        $query = BlogPost::with(['user', 'tags']);
+        $data = ['posts' => BlogPost::query()
+            ->when($request->input('search'), fn ($query, $search) => $query->where(fn ($q) => $q
+                ->where('title', 'like', "%{$search}%")
+                ->orWhere('content', 'like', "%{$search}%")))
+            ->when($request->input('status'), fn ($query, $status) => $query->where('status', $status))
+            ->orderByDesc('created_at')->paginate(15)->withQueryString()];
 
-        // Search functionality
-        if ($request->has('search') && $request->search) {
-            $query->where('title', 'like', '%' . $request->search . '%')
-                  ->orWhere('content', 'like', '%' . $request->search . '%');
-        }
-
-        // Filter by status
-        if ($request->has('status') && $request->status) {
-            $query->where('status', $request->status);
-        }
-
-        $posts = $query->latest()->paginate(10);
-
-        return view('admin.blog.index', compact('posts'));
+        return $request->ajax()
+            ? $this->fragment('admin.blog._list', $data)
+            : view('admin.blog.index', $data);
     }
 
-    /**
-     * Show the form for creating a new blog post.
-     */
-    public function create(): View
+    public function create(Request $request): JsonResponse|RedirectResponse
     {
-        $tags = Tag::orderBy('name')->get();
-        return view('admin.blog.create', compact('tags'));
+        return $request->ajax()
+            ? $this->fragment('admin.blog._form', ['blog' => new BlogPost] + $this->formOptions(), 'Add post')
+            : $this->openOnIndex('admin.blog.index', 'create');
     }
 
-    /**
-     * Store a newly created blog post.
-     */
-    public function store(StoreBlogPostRequest $request): RedirectResponse
+    public function show(Request $request, BlogPost $blog): JsonResponse|RedirectResponse
     {
-        $data = $request->validated();
-        $data['user_id'] = auth()->id();
-
-        // Handle featured image upload
-        if ($request->hasFile('featured_image')) {
-            $data['featured_image'] = $request->file('featured_image')
-                ->store('images/blog', 'public');
-        }
-
-        $post = BlogPost::create($data);
-
-        // Attach tags
-        if ($request->has('tag_ids') && $request->tag_ids) {
-            $post->tags()->attach($request->tag_ids);
-        }
-
-        return redirect()->route('admin.blog.index')
-            ->with('success', 'Blog post created successfully.');
+        return $request->ajax()
+            ? $this->fragment('admin.blog._panel', ['blog' => $blog->load('tags')], $blog->title)
+            : $this->openOnIndex('admin.blog.index', 'show:' . $blog->getRouteKey());
     }
 
-    /**
-     * Display the specified blog post.
-     */
-    public function show(BlogPost $blog): View
+    public function edit(Request $request, BlogPost $blog): JsonResponse|RedirectResponse
     {
-        $blog->load(['user', 'tags']);
-        return view('admin.blog.show', compact('blog'));
+        return $request->ajax()
+            ? $this->fragment('admin.blog._form', ['blog' => $blog] + $this->formOptions(), 'Edit post')
+            : $this->openOnIndex('admin.blog.index', 'edit:' . $blog->getRouteKey());
     }
 
-    /**
-     * Show the form for editing the specified blog post.
-     */
-    public function edit(BlogPost $blog): View
+    public function store(StoreBlogPostRequest $request): JsonResponse|RedirectResponse
     {
-        //$this->authorize('update', $blog);
+        $post = BlogPost::create($this->attributes($request) + ['user_id' => $request->user()->id]);
+        $post->tags()->sync($request->input('tag_ids') ?: []);
 
-        $tags = Tag::orderBy('name')->get();
-        $blog->load('tags');
-
-        return view('admin.blog.edit', compact('blog', 'tags'));
+        return $this->outcome($request, 'admin.blog.index', 'Blog post created successfully.');
     }
 
-    /**
-     * Update the specified blog post.
-     */
-    public function update(StoreBlogPostRequest $request, BlogPost $blog): RedirectResponse
+    public function update(StoreBlogPostRequest $request, BlogPost $blog): JsonResponse|RedirectResponse
     {
-        $data = $request->validated();
+        $blog->update($this->attributes($request, $blog));
 
-        // Handle featured image upload
-        if ($request->hasFile('featured_image')) {
-            // Delete old image
-            if ($blog->featured_image) {
-                // Older images were uploaded to the private disk
-                Storage::disk('public')->delete($blog->featured_image);
-                Storage::disk('local')->delete($blog->featured_image);
-            }
-
-            $data['featured_image'] = $request->file('featured_image')
-                ->store('images/blog', 'public');
-        }
-
-        $blog->update($data);
-
-        // Sync tags
         if ($request->has('tag_ids')) {
-            $blog->tags()->sync($request->tag_ids ?: []);
+            $blog->tags()->sync($request->input('tag_ids') ?: []);
         }
 
-        return redirect()->route('admin.blog.index')
-            ->with('success', 'Blog post updated successfully.');
+        return $this->outcome($request, 'admin.blog.index', 'Blog post updated successfully.');
     }
 
-    /**
-     * Remove the specified blog post.
-     */
-    public function destroy(BlogPost $blog): RedirectResponse
+    public function destroy(Request $request, BlogPost $blog): JsonResponse|RedirectResponse
     {
-        //$this->authorize('delete', $blog);
-
-        // Delete featured image
-        if ($blog->featured_image) {
-            // Older images were uploaded to the private disk
-            Storage::disk('public')->delete($blog->featured_image);
-            Storage::disk('local')->delete($blog->featured_image);
-        }
-
-        // Detach tags
+        $this->deletePublicFile($blog->featured_image);
         $blog->tags()->detach();
-
         $blog->delete();
 
-        return redirect()->route('admin.blog.index')
-            ->with('success', 'Blog post deleted successfully.');
+        return $this->outcome($request, 'admin.blog.index', 'Blog post deleted successfully.');
+    }
+
+    private function formOptions(): array
+    {
+        return ['tags' => Tag::orderBy('name')->get()];
+    }
+
+    private function attributes(StoreBlogPostRequest $request, ?BlogPost $blog = null): array
+    {
+        $data = Arr::except($request->validated(), ['tag_ids', 'featured_image']);
+
+        if ($request->hasFile('featured_image')) {
+            $this->deletePublicFile($blog?->featured_image);
+            $data['featured_image'] = $request->file('featured_image')->store('images/blog', 'public');
+        } elseif ($request->boolean('remove_featured_image')) {
+            $this->deletePublicFile($blog?->featured_image);
+            $data['featured_image'] = null;
+        }
+
+        return $data;
     }
 }

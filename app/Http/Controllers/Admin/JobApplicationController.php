@@ -2,95 +2,63 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Admin\Concerns\RespondsToCrud;
 use App\Http\Controllers\Controller;
 use App\Models\JobApplication;
 use App\Models\JobOffer;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class JobApplicationController extends Controller
 {
-    /**
-     * Display a listing of job applications.
-     */
-    public function index(Request $request): View
+    use RespondsToCrud;
+
+    public function index(Request $request): View|JsonResponse
     {
-        $query = JobApplication::with(['jobOffer']);
+        $query = JobApplication::with('jobOffer')
+            ->when($request->input('job_offer_id'), fn ($query, $id) => $query->where('job_offer_id', $id))
+            ->when($request->input('search'), fn ($query, $search) => $query->where(fn ($q) => $q
+                ->where('full_name', 'like', "%{$search}%")
+                ->orWhere('email', 'like', "%{$search}%")
+                ->orWhere('phone', 'like', "%{$search}%")));
 
-        // Filter by job offer
-        if ($request->has('job_offer_id') && $request->job_offer_id) {
-            $query->where('job_offer_id', $request->job_offer_id);
-        }
+        // Counts follow the other filters, so each tab shows what it would list
+        $counts = (clone $query)->toBase()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
 
-        // Filter by status
-        if ($request->has('status') && $request->status) {
-            $query->where('status', $request->status);
-        }
+        $data = [
+            'counts' => $counts->all() + ['' => $counts->sum()],
+            'jobOffers' => JobOffer::orderBy('title')->pluck('title', 'id'),
+            'applications' => $query->when($request->input('status'), fn ($query, $status) => $query->where('status', $status))
+                ->latest('applied_at')->paginate(15)->withQueryString(),
+        ];
 
-        // Search functionality
-        if ($request->has('search') && $request->search) {
-            $query->where(function ($q) use ($request) {
-                $q->where('full_name', 'like', '%' . $request->search . '%')
-                  ->orWhere('email', 'like', '%' . $request->search . '%')
-                  ->orWhere('phone', 'like', '%' . $request->search . '%');
-            });
-        }
-
-        $applications = $query->latest('applied_at')->paginate(15);
-
-        // Get job offers for filter
-        $jobOffers = JobOffer::orderBy('title')->get();
-
-        // Get statistics (scoped to the selected job offer so tab counts match the list)
-        $counts = JobApplication::query()
-            ->when($request->job_offer_id, fn ($q, $id) => $q->where('job_offer_id', $id))
-            ->selectRaw('status, count(*) as total')
-            ->groupBy('status')
-            ->pluck('total', 'status');
-
-        $stats = ['total' => $counts->sum()];
-        foreach (array_keys(JobApplication::STATUSES) as $status) {
-            $stats[$status] = $counts[$status] ?? 0;
-        }
-
-        return view('admin.job-applications.index', compact('applications', 'jobOffers', 'stats'));
+        return $request->ajax()
+            ? $this->fragment('admin.job-applications._list', $data)
+            : view('admin.job-applications.index', $data);
     }
 
-    /**
-     * Display the specified application.
-     */
-    public function show(JobApplication $jobApplication): View
+    public function show(Request $request, JobApplication $jobApplication): JsonResponse|RedirectResponse
     {
-        $jobApplication->load(['jobOffer']);
-
-        return view('admin.job-applications.show', compact('jobApplication'));
+        return $request->ajax()
+            ? $this->fragment('admin.job-applications._panel', ['application' => $jobApplication->load('jobOffer')], $jobApplication->full_name)
+            : $this->openOnIndex('admin.job-applications.index', 'show:' . $jobApplication->id);
     }
 
-    /**
-     * Update application status.
-     */
-    public function updateStatus(Request $request, JobApplication $jobApplication): RedirectResponse
+    public function updateStatus(Request $request, JobApplication $jobApplication): JsonResponse|RedirectResponse
     {
-        $request->validate([
-            'status' => 'required|in:pending,reviewed,shortlisted,rejected,accepted',
-            'notes' => 'nullable|string'
-        ]);
+        $jobApplication->update($request->validate([
+            'status' => ['required', Rule::in(array_keys(JobApplication::STATUSES))],
+            'notes' => ['nullable', 'string'],
+        ]) + ['reviewed_at' => now()]);
 
-        $jobApplication->update([
-            'status' => $request->status,
-            'reviewed_at' => now(),
-            'notes' => $request->notes
-        ]);
-
-        return back()->with('success', 'Application status updated successfully.');
+        return $this->outcome($request, 'admin.job-applications.index', 'Review saved.');
     }
 
-    /**
-     * Download applicant CV.
-     */
     public function downloadCv(JobApplication $jobApplication): BinaryFileResponse
     {
         // CVs are uploaded to public/cvs (see Public\JobOfferController::apply), not the storage disk
@@ -106,59 +74,36 @@ class JobApplicationController extends Controller
         );
     }
 
-    /**
-     * Delete the specified application.
-     */
-    public function destroy(JobApplication $jobApplication): RedirectResponse
+    public function destroy(Request $request, JobApplication $jobApplication): JsonResponse|RedirectResponse
     {
-        $deletedFromShowPage = url()->previous() === route('admin.job-applications.show', $jobApplication);
-
         $jobApplication->delete();
 
-        $redirect = $deletedFromShowPage ? redirect()->route('admin.job-applications.index') : back();
-
-        return $redirect->with('success', 'Application deleted successfully.');
+        return $this->outcome($request, 'admin.job-applications.index', 'Application deleted successfully.');
     }
 
-    /**
-     * Bulk update application statuses.
-     */
-    public function bulkUpdateStatus(Request $request): RedirectResponse
+    public function bulkUpdateStatus(Request $request): JsonResponse|RedirectResponse
     {
-        $request->validate([
-            'application_ids' => 'required|array',
-            'application_ids.*' => 'exists:job_applications,id',
-            'status' => 'required|in:pending,reviewed,shortlisted,rejected,accepted'
+        $data = $request->validate([
+            'application_ids' => ['required', 'array'],
+            'application_ids.*' => ['exists:job_applications,id'],
+            'status' => ['required', Rule::in(array_keys(JobApplication::STATUSES))],
         ]);
 
-        JobApplication::whereIn('id', $request->application_ids)->update([
-            'status' => $request->status,
-            'reviewed_at' => now()
-        ]);
+        $count = JobApplication::whereIn('id', $data['application_ids'])->update(['status' => $data['status'], 'reviewed_at' => now()]);
 
-        $count = count($request->application_ids);
-
-        return back()->with('success', "{$count} application(s) updated successfully.");
+        return $this->outcome($request, 'admin.job-applications.index', "{$count} application(s) updated successfully.");
     }
 
-    /**
-     * Bulk delete applications.
-     */
-    public function bulkDelete(Request $request): RedirectResponse
+    public function bulkDelete(Request $request): JsonResponse|RedirectResponse
     {
-        $request->validate([
-            'application_ids' => 'required|array',
-            'application_ids.*' => 'exists:job_applications,id'
+        $data = $request->validate([
+            'application_ids' => ['required', 'array'],
+            'application_ids.*' => ['exists:job_applications,id'],
         ]);
 
-        $applications = JobApplication::whereIn('id', $request->application_ids)->get();
+        // One by one, so the model's deleting event also removes the CV files
+        $applications = JobApplication::findMany($data['application_ids'])->each->delete();
 
-        foreach ($applications as $application) {
-            $application->delete(); // This will trigger the model's deleting event to remove CV files
-        }
-
-        $count = count($request->application_ids);
-
-        return back()->with('success', "{$count} application(s) deleted successfully.");
+        return $this->outcome($request, 'admin.job-applications.index', "{$applications->count()} application(s) deleted successfully.");
     }
 }

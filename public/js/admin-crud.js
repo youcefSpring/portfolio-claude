@@ -6,6 +6,12 @@
  *   data-crud-form     open the link's URL as a form in the modal
  *   data-crud-delete   send DELETE to data-url after a confirmation
  *                      (data-confirm = question, data-confirm-label = button)
+ *   data-crud-action   send that method ("PUT", "POST") to data-url with the
+ *                      JSON in data-values; data-close-after closes the panel
+ *
+ * Inside forms: <section data-tab="Name"> builds tabs, data-disables="field"
+ * on a checkbox switches another field off, data-preview on a file input shows
+ * the chosen pictures. Rows with [data-crud-check] get a bulk bar.
  *
  * The server answers with { title, html } for fragments and { message } for
  * changes; see App\Http\Controllers\Admin\Concerns\RespondsToCrud.
@@ -68,6 +74,17 @@
 
     window.AdminUI = { toast, ask };
 
+    // Messages left by a redirect, and ordinary forms that ask first
+
+    const flash = document.getElementById('toasts').dataset;
+    if (flash.success) toast(flash.success);
+    if (flash.error) toast(flash.error, 'error');
+
+    $(document).on('submit', 'form[data-confirm]:not([data-ids])', async function (event) {
+        event.preventDefault();
+        if (await ask(this.dataset.confirm)) this.submit();
+    });
+
     /* ---------- CRUD page ---------- */
 
     const $page = $('[data-crud]');
@@ -78,7 +95,6 @@
     const $filters = $page.find('[data-crud-filters]');
     const modal = document.getElementById('crud-modal');
     const panel = document.getElementById('crud-panel');
-    let cleanForm = '';
     let saving = false;
 
     // List
@@ -86,12 +102,14 @@
     let listRequest = null;
 
     function loadList(url, remember) {
+        url = url.replace(/([?&])open=[^&]*&?/, '$1').replace(/[?&]$/, '');
         if (listRequest) listRequest.abort();
         $list.attr('aria-busy', 'true').addClass('opacity-50');
 
         const request = listRequest = $.getJSON(url)
             .done(data => {
                 $list.html(data.html);
+                showUnread();
                 if (remember) history.pushState(null, '', url);
             })
             .fail(xhr => { if (xhr.statusText !== 'abort') toast(failureMessage(xhr), 'error'); })
@@ -103,6 +121,13 @@
     }
 
     const reloadList = () => loadList(location.href);
+
+    // The menu badge and the bell follow the count sent with the message list
+    function showUnread() {
+        const count = $list.find('[data-unread]').data('unread');
+        if (count === undefined) return;
+        $('[data-unread-count]').text(count > 99 ? '99+' : count).toggleClass('hidden', !count);
+    }
 
     function applyFilters() {
         const query = $.param($filters.serializeArray().filter(field => field.value !== ''));
@@ -141,16 +166,19 @@
         if (!dialog.open) dialog.showModal();
 
         const token = dialog.crudToken = {};
+        dialog.crudUrl = url;
+        dialog.cleanForm = '';
+        if (dialog === panel) showPosition();
 
         return $.getJSON(url)
             .done(data => {
                 if (dialog.crudToken !== token) return;
                 $(dialog).find('[data-title]').text(data.title);
                 $body.html(data.html);
-                if (dialog === modal) {
-                    cleanForm = snapshot();
-                    $body.find('[autofocus], input:visible, textarea:visible').first().trigger('focus');
-                }
+                prepareForm($body);
+                dialog.cleanForm = snapshot(dialog);
+                if (dialog === modal) $body.find('[autofocus], input:visible, textarea:visible').first().trigger('focus');
+                if ($body.find('[data-crud-refresh]').length) reloadList();
             })
             .fail(xhr => {
                 if (dialog.crudToken !== token) return;
@@ -159,36 +187,113 @@
             });
     }
 
-    function snapshot() {
-        const form = modal.querySelector('form[data-crud-save]');
+    function snapshot(dialog) {
+        const form = dialog.querySelector('form[data-crud-save]');
         if (!form) return '';
         return JSON.stringify([...new FormData(form)].map(([name, value]) =>
             [name, value instanceof File ? value.name + value.size : value]));
     }
 
-    async function closeModal() {
-        if (saving) return;
-        if (snapshot() !== cleanForm && !await ask('Discard your unsaved changes?', 'Discard')) return;
-        modal.close();
+    const mayLeave = async dialog => !saving
+        && (snapshot(dialog) === dialog.cleanForm || await ask('Discard your unsaved changes?', 'Discard'));
+
+    async function dismiss(dialog) {
+        if (await mayLeave(dialog)) dialog.close();
     }
 
-    $(modal).add(panel).on('close', function () {
-        this.crudToken = null;
-        $(this).find('[data-body]').empty();
-        cleanForm = '';
-    });
+    $(modal).add(panel)
+        .on('close', function () {
+            this.crudToken = null;
+            this.cleanForm = '';
+            $(this).find('[data-body]').empty();
+        })
+        // Esc, the backdrop and the close buttons all go through the same check
+        .on('cancel', function (event) {
+            if (event.target !== this) return;
+            event.preventDefault();
+            dismiss(this);
+        })
+        .on('click', '[data-close]', event => dismiss(event.delegateTarget))
+        .on('mousedown', function (event) { if (event.target === this) dismiss(this); });
 
-    // Esc, the backdrop and the close buttons all go through the same check
-    $(modal).on('cancel', event => {
-        if (event.target !== modal) return;
-        event.preventDefault();
-        closeModal();
-    });
-    $(modal).on('click', '[data-close]', closeModal);
-    $(panel).on('click', '[data-close]', () => panel.close());
-    $(modal).add(panel).on('mousedown', function (event) {
-        if (event.target === this) this === modal ? closeModal() : this.close();
-    });
+    // Previous / next item in the side panel
+
+    const rowLinks = () => $list.find('[data-crud-row] a[data-crud-panel]').get().map(link => link.href);
+
+    function showPosition() {
+        const links = rowLinks(), index = links.indexOf(panel.crudUrl);
+        $(panel).find('[data-steps]').toggleClass('hidden', index < 0 || links.length < 2)
+            .find('[data-position]').text((index + 1) + ' of ' + links.length);
+    }
+
+    async function step(direction) {
+        const links = rowLinks(), index = links.indexOf(panel.crudUrl);
+        if (index < 0 || !await mayLeave(panel)) return;
+        openIn(panel, links[(index + direction + links.length) % links.length]);
+    }
+
+    $(panel)
+        .on('click', '[data-step]', function () { step(Number(this.dataset.step)); })
+        .on('keydown', event => {
+            if ($(event.target).is('input, textarea, select') || event.altKey || event.ctrlKey || event.metaKey) return;
+            if (event.key === 'ArrowLeft') step(-1);
+            if (event.key === 'ArrowRight') step(1);
+        });
+
+    // Form helpers
+
+    function prepareForm($body) {
+        const $sections = $body.find('[data-tab]');
+        if ($sections.length > 1) {
+            const $tabs = $('<div role="tablist" class="flex gap-1 px-4 border-b border-gray-100 overflow-x-auto shrink-0">');
+            $sections.each(function (index) {
+                this.id = 'crud-tab-' + index;
+                $(this).attr('role', 'tabpanel');
+                $('<button type="button" role="tab" class="px-3 py-3 text-sm font-medium whitespace-nowrap border-b-2 border-transparent text-gray-500 hover:text-gray-800 aria-selected:border-blue-600 aria-selected:text-blue-700">')
+                    .attr('aria-controls', this.id).text(this.dataset.tab).appendTo($tabs);
+            });
+            $body.find('form').prepend($tabs);
+            openTab($tabs.children().first());
+        }
+        $body.find('[data-disables]').each(syncDisabled);
+    }
+
+    function openTab($tab) {
+        $tab.attr('aria-selected', 'true').siblings().attr('aria-selected', 'false');
+        $tab.closest('form').find('[data-tab]').each(function () { this.hidden = this.id !== $tab.attr('aria-controls'); });
+    }
+
+    $(modal)
+        .on('click', '[role=tab]', function () { openTab($(this)); })
+        .on('keydown', '[role=tab]', function (event) {
+            const $next = event.key === 'ArrowRight' ? $(this).next() : event.key === 'ArrowLeft' ? $(this).prev() : $();
+            if ($next.length) { openTab($next); $next.trigger('focus'); }
+        });
+
+    function syncDisabled() {
+        const $field = $(this.form).find('[name="' + this.dataset.disables + '"]').prop('disabled', this.checked);
+        if (this.checked) $field.val('');
+    }
+
+    $(modal)
+        .on('change', '[data-disables]', syncDisabled)
+        .on('change', '[data-preview]', function () {
+            const $box = $(this).closest('[data-field]').find('[data-previews]').empty();
+            [...this.files].filter(file => file.type.startsWith('image/')).forEach(file => {
+                const url = URL.createObjectURL(file);
+                $('<img alt="" class="w-20 h-20 object-cover rounded-lg border border-gray-200">')
+                    .attr('src', url).on('load', () => URL.revokeObjectURL(url)).appendTo($box);
+            });
+        })
+        // Skill logos: pick one from the grid, or search it
+        .on('click', '[data-logo]', function () {
+            $(this).attr('aria-pressed', 'true').siblings().attr('aria-pressed', 'false');
+            $(this.closest('form')).find('[name=simple_icon]').val(this.dataset.logo);
+        })
+        .on('input', '[data-logo-search]', function () {
+            const term = this.value.trim().toLowerCase();
+            $(modal).find('[data-logo]').each(function () { this.hidden = !this.dataset.logo.includes(term); });
+        });
 
     $(document).on('click', 'a[data-crud-panel], a[data-crud-form]', function (event) {
         if (opensElsewhere(event)) return;
@@ -227,7 +332,11 @@
             $('<p class="crud-error mb-4 px-4 py-3 rounded-lg bg-red-50 text-sm text-red-800" role="alert">')
                 .text(general.join(' ')).prependTo($form.find('[data-fields]'));
         }
-        $form.find('[aria-invalid]').first().trigger('focus');
+
+        const $first = $form.find('[aria-invalid]').first();
+        const section = $first.closest('[data-tab]')[0];
+        if (section) openTab($form.find('[aria-controls="' + section.id + '"]'));
+        $first.trigger('focus');
     }
 
     function clearErrors($form) {
@@ -236,13 +345,14 @@
     }
 
     // An error disappears as soon as its field is corrected
-    $(modal).on('input change', '[aria-invalid]', function () {
+    $(modal).add(panel).on('input change', '[aria-invalid]', function () {
         $(document.getElementById(this.getAttribute('aria-describedby'))).remove();
         $(this).removeAttr('aria-invalid aria-describedby');
     });
 
-    $(modal).on('submit', 'form[data-crud-save]', function (event) {
+    $(modal).add(panel).on('submit', 'form[data-crud-save]', function (event) {
         event.preventDefault();
+        const dialog = event.delegateTarget;
         if (saving) return;
 
         const $form = $(this);
@@ -261,7 +371,9 @@
             contentType: false,
             dataType: 'json',
         }).done(data => {
-            modal.close();
+            // A form in the side panel stays open, with its values as the new baseline
+            if (dialog === modal) modal.close();
+            else dialog.cleanForm = snapshot(dialog);
             toast(data.message);
             reloadList();
         }).fail(xhr => {
@@ -273,22 +385,56 @@
         });
     });
 
-    // Delete
+    // Delete and one-click actions
 
-    $(document).on('click', '[data-crud-delete]', async function () {
+    $(document).on('click', '[data-crud-delete], [data-crud-action]', async function () {
         const $button = $(this);
-        if (!await ask($button.data('confirm'), $button.data('confirm-label'))) return;
+        const method = this.dataset.crudAction || 'DELETE';
+        const inPanel = panel.contains(this);
+        if (this.dataset.confirm && !await ask(this.dataset.confirm, this.dataset.confirmLabel)) return;
 
         $button.prop('disabled', true);
-        $.ajax({ url: $button.data('url'), method: 'DELETE', dataType: 'json' })
+        $.ajax({
+            url: this.dataset.url,
+            method: method === 'DELETE' ? 'DELETE' : 'POST',
+            data: method === 'DELETE' ? undefined : { ...$button.data('values'), _method: method },
+            dataType: 'json',
+        })
             .done(data => {
-                if (panel.open) panel.close();
+                if (inPanel && method !== 'DELETE' && this.dataset.closeAfter === undefined) openIn(panel, panel.crudUrl);
+                else if (panel.open) panel.close();
                 toast(data.message);
                 reloadList();
             })
             .fail(xhr => toast(failureMessage(xhr), 'error'))
             .always(() => $button.prop('disabled', false));
     });
+
+    // Bulk selection. The bar is part of the list, so a reload clears it.
+
+    const $checks = () => $list.find('[data-crud-check]');
+
+    $list
+        .on('change', '[data-crud-check-all]', function () { $checks().prop('checked', this.checked); })
+        .on('change', '[data-crud-check], [data-crud-check-all]', () => {
+            const total = $checks().length, count = $checks().filter(':checked').length;
+            $list.find('[data-crud-check-all]').prop({ checked: count === total, indeterminate: count > 0 && count < total });
+            $list.find('[data-crud-bulk]').toggleClass('hidden', !count).find('[data-count]').text(count);
+        })
+        .on('submit', '[data-crud-bulk] form', async function (event) {
+            event.preventDefault();
+            const $form = $(this);
+            const count = $checks().filter(':checked').length;
+            if (this.dataset.confirm && !await ask(this.dataset.confirm.replace(':count', count))) return;
+
+            const data = $form.serializeArray();
+            $checks().filter(':checked').each(function () { data.push({ name: $form.data('ids') + '[]', value: this.value }); });
+            const $button = $form.find('[type=submit]').prop('disabled', true);
+            $.ajax({ url: this.action, method: 'POST', data: $.param(data), dataType: 'json' })
+                .done(result => { toast(result.message); reloadList(); })
+                .fail(xhr => toast(failureMessage(xhr), 'error'))
+                .always(() => $button.prop('disabled', false));
+        });
 
     // ?open=create, ?open=show:key and ?open=edit:key come from direct visits
 

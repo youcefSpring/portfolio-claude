@@ -8,8 +8,8 @@
 
 @section('content')
 <!-- Header -->
-<header class="relative overflow-hidden aurora pt-32 pb-16 lg:pt-40 lg:pb-20">
-    <div class="absolute inset-0 grid-bg"></div>
+<header class="relative overflow-hidden page-head pt-32 pb-16 lg:pt-40 lg:pb-20">
+    <canvas data-terrain class="terrain" aria-hidden="true"></canvas>
 
     <div class="relative max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
         <nav class="flex items-center gap-2 text-sm t-low mb-6">

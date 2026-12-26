@@ -2,212 +2,114 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Admin\Concerns\RespondsToCrud;
+use App\Http\Controllers\Admin\Concerns\StoresPublicFiles;
 use App\Http\Controllers\Controller;
 use App\Models\Skill;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
 
 class SkillController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     */
-    public function index()
+    use RespondsToCrud, StoresPublicFiles;
+
+    public function index(Request $request): View|JsonResponse
     {
-        $skills = Skill::query()
-            ->when(request('search'), function ($query, $search) {
-                return $query->where('name', 'like', "%{$search}%")
-                    ->orWhere('description', 'like', "%{$search}%");
-            })
-            ->when(request('category'), function ($query, $category) {
-                return $query->where('category', $category);
-            })
+        $data = ['skills' => Skill::query()
+            ->when($request->input('search'), fn ($query, $search) => $query->where(fn ($q) => $q
+                ->where('name', 'like', "%{$search}%")
+                ->orWhere('description', 'like', "%{$search}%")))
+            ->when($request->input('show') === 'featured', fn ($query) => $query->featured())
             ->ordered()
-            ->paginate(15);
+            ->paginate(24)
+            ->withQueryString()];
 
-        $categories = [
-            'programming' => 'Programming Language',
-            'framework' => 'Framework/Library',
-            'database' => 'Database',
-            'tool' => 'Tool/Software',
-            'design' => 'Design',
-            'soft_skill' => 'Soft Skill',
-            'other' => 'Other'
-        ];
-
-        return view('admin.skills.index', compact('skills', 'categories'));
+        return $request->ajax()
+            ? $this->fragment('admin.skills._list', $data)
+            : view('admin.skills.index', $data);
     }
 
-    /**
-     * Show the form for creating a new resource.
-     */
-    public function create()
+    public function create(Request $request): JsonResponse|RedirectResponse
     {
-        $categories = [
-            'programming' => 'Programming Language',
-            'framework' => 'Framework/Library',
-            'database' => 'Database',
-            'tool' => 'Tool/Software',
-            'design' => 'Design',
-            'soft_skill' => 'Soft Skill',
-            'other' => 'Other'
-        ];
-
-        return view('admin.skills.create', compact('categories'));
+        return $request->ajax()
+            ? $this->fragment('admin.skills._form', ['skill' => new Skill], 'Add skill')
+            : $this->openOnIndex('admin.skills.index', 'create');
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
-    public function store(Request $request)
+    public function show(Request $request, Skill $skill): JsonResponse|RedirectResponse
     {
-        $validated = $request->validate([
-            'name' => 'required|string|max:255|unique:skills,name',
-            'slug' => 'nullable|string|max:255|unique:skills,slug',
-            'description' => 'nullable|string',
-            'category' => 'nullable|in:programming,framework,database,tool,design,soft_skill,other',
-            'proficiency_level' => 'nullable|integer|min:1|max:5',
-            'icon' => 'nullable|string|max:255',
-            'logo' => 'nullable|image|mimes:jpeg,jpg,png,gif,svg,webp|max:2048',
-            'simple_icon' => 'nullable|string|max:255',
-            'color' => 'nullable|string|max:7|regex:/^#[a-fA-F0-9]{6}$/',
-            'is_featured' => 'boolean',
-            'years_experience' => 'nullable|integer|min:0|max:50',
-            'sort_order' => 'nullable|integer',
-        ]);
-
-        if (empty($validated['slug'])) {
-            $validated['slug'] = Str::slug($validated['name']);
-        }
-
-        $validated['is_featured'] = $request->boolean('is_featured');
-        $validated['sort_order'] = $validated['sort_order'] ?? 0;
-        $validated['category'] = $validated['category'] ?? 'other';
-        $validated['proficiency_level'] = $validated['proficiency_level'] ?? 3;
-
-        // Handle logo upload
-        if ($request->hasFile('logo')) {
-            $validated['logo'] = $this->storeLogo($request->file('logo'));
-        }
-
-        Skill::create($validated);
-
-        return redirect()->route('admin.skills.index')
-            ->with('success', 'Skill created successfully.');
+        return $request->ajax()
+            ? $this->fragment('admin.skills._panel', ['skill' => $skill->load('projects')], $skill->name)
+            : $this->openOnIndex('admin.skills.index', 'show:' . $skill->getRouteKey());
     }
 
-    /**
-     * Display the specified resource.
-     */
-    public function show(Skill $skill)
+    public function edit(Request $request, Skill $skill): JsonResponse|RedirectResponse
     {
-        return view('admin.skills.show', compact('skill'));
+        return $request->ajax()
+            ? $this->fragment('admin.skills._form', ['skill' => $skill], 'Edit skill')
+            : $this->openOnIndex('admin.skills.index', 'edit:' . $skill->getRouteKey());
     }
 
-    /**
-     * Show the form for editing the specified resource.
-     */
-    public function edit(Skill $skill)
+    public function store(Request $request): JsonResponse|RedirectResponse
     {
-        $categories = [
-            'programming' => 'Programming Language',
-            'framework' => 'Framework/Library',
-            'database' => 'Database',
-            'tool' => 'Tool/Software',
-            'design' => 'Design',
-            'soft_skill' => 'Soft Skill',
-            'other' => 'Other'
-        ];
+        Skill::create($this->validated($request) + ['proficiency_level' => 3, 'category' => 'other', 'sort_order' => 0]);
 
-        return view('admin.skills.edit', compact('skill', 'categories'));
+        return $this->outcome($request, 'admin.skills.index', 'Skill created successfully.');
     }
 
-    /**
-     * Update the specified resource in storage.
-     */
-    public function update(Request $request, Skill $skill)
+    public function update(Request $request, Skill $skill): JsonResponse|RedirectResponse
     {
-        $validated = $request->validate([
-            'name' => 'required|string|max:255|unique:skills,name,' . $skill->id,
-            'slug' => 'nullable|string|max:255|unique:skills,slug,' . $skill->id,
-            'description' => 'nullable|string',
-            'category' => 'nullable|in:programming,framework,database,tool,design,soft_skill,other',
-            'proficiency_level' => 'nullable|integer|min:1|max:5',
-            'icon' => 'nullable|string|max:255',
-            'logo' => 'nullable|image|mimes:jpeg,jpg,png,gif,svg,webp|max:2048',
-            'simple_icon' => 'nullable|string|max:255',
-            'color' => 'nullable|string|max:7|regex:/^#[a-fA-F0-9]{6}$/',
-            'is_featured' => 'boolean',
-            'years_experience' => 'nullable|integer|min:0|max:50',
-            'sort_order' => 'nullable|integer',
-        ]);
+        $skill->update($this->validated($request, $skill));
 
-        if (empty($validated['slug'])) {
-            $validated['slug'] = Str::slug($validated['name']);
-        }
-
-        $validated['is_featured'] = $request->boolean('is_featured');
-        $validated['sort_order'] = $validated['sort_order'] ?? $skill->sort_order;
-        $validated['category'] = $validated['category'] ?? $skill->category ?? 'other';
-        $validated['proficiency_level'] = $validated['proficiency_level'] ?? $skill->proficiency_level ?? 3;
-
-        // Handle logo removal
-        if ($request->boolean('remove_logo') && $skill->logo) {
-            $this->deleteLogo($skill->logo);
-            $validated['logo'] = null;
-        }
-
-        // Handle logo upload
-        if ($request->hasFile('logo')) {
-            $this->deleteLogo($skill->logo);
-            $validated['logo'] = $this->storeLogo($request->file('logo'));
-        }
-
-        $skill->update($validated);
-
-        return redirect()->route('admin.skills.index')
-            ->with('success', 'Skill updated successfully.');
+        return $this->outcome($request, 'admin.skills.index', 'Skill updated successfully.');
     }
 
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroy(Skill $skill)
+    public function destroy(Request $request, Skill $skill): JsonResponse|RedirectResponse
     {
-        // Delete logo if exists
-        $this->deleteLogo($skill->logo);
-
+        $this->deletePublicFile($skill->logo);
         $skill->delete();
 
-        return redirect()->route('admin.skills.index')
-            ->with('success', 'Skill deleted successfully.');
+        return $this->outcome($request, 'admin.skills.index', 'Skill deleted successfully.');
     }
 
-    /**
-     * Store a skill logo under public/images/skills and return its relative path.
-     */
-    private function storeLogo(\Illuminate\Http\UploadedFile $logo): string
+    private function validated(Request $request, ?Skill $skill = null): array
     {
-        $filename = uniqid() . '.' . $logo->getClientOriginalExtension();
-        $logo->move(public_path('images/skills'), $filename);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255', Rule::unique('skills')->ignore($skill)],
+            'slug' => ['nullable', 'string', 'max:255', Rule::unique('skills')->ignore($skill)],
+            'description' => ['nullable', 'string'],
+            'category' => ['nullable', 'in:programming,framework,database,tool,design,soft_skill,other'],
+            'proficiency_level' => ['nullable', 'integer', 'min:1', 'max:5'],
+            'icon' => ['nullable', 'string', 'max:255'],
+            'logo' => ['nullable', 'image', 'mimes:jpeg,jpg,png,gif,svg,webp', 'max:2048'],
+            'simple_icon' => ['nullable', 'string', 'max:255'],
+            'color' => ['nullable', 'string', 'max:7', 'regex:/^#[a-fA-F0-9]{6}$/'],
+            'years_experience' => ['nullable', 'integer', 'min:0', 'max:50'],
+            'sort_order' => ['nullable', 'integer'],
+        ]);
 
-        return 'images/skills/' . $filename;
-    }
-
-    /**
-     * Delete a skill logo, whichever location it was uploaded to.
-     */
-    private function deleteLogo(?string $path): void
-    {
-        if (! $path) {
-            return;
+        // These columns cannot be empty: keep the current value, or the default
+        foreach (['category', 'proficiency_level', 'sort_order'] as $column) {
+            if (! isset($data[$column])) {
+                unset($data[$column]);
+            }
         }
 
-        if (file_exists(public_path($path))) {
-            @unlink(public_path($path));
+        $data['slug'] = ($data['slug'] ?? null) ?: ($skill?->slug ?: Str::slug($data['name']));
+        $data['is_featured'] = $request->boolean('is_featured');
+
+        if ($request->hasFile('logo')) {
+            $this->deletePublicFile($skill?->logo);
+            $data['logo'] = $this->storePublicFile($request->file('logo'), 'images/skills');
+        } elseif ($request->boolean('remove_logo')) {
+            $this->deletePublicFile($skill?->logo);
+            $data['logo'] = null;
         }
 
-        Storage::disk('public')->delete($path);
+        return $data;
     }
 }

@@ -123,8 +123,8 @@ class ContactMessage extends Model
     /**
      * Get the abbreviated message for display.
      */
-    public function getAbbreviatedMessageAttribute($length = 100): string
+    public function getAbbreviatedMessageAttribute(): string
     {
-        return \Illuminate\Support\Str::limit($this->message, $length);
+        return \Illuminate\Support\Str::limit($this->message, 100);
     }
 }

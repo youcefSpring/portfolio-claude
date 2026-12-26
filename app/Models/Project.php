@@ -82,7 +82,8 @@ class Project extends Model
         });
 
         static::updating(function ($project) {
-            if ($project->isDirty('title')) {
+            // A new title must not break links already shared, so only fill a missing slug
+            if (empty($project->slug)) {
                 $project->slug = Str::slug($project->title);
             }
         });

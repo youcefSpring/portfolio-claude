@@ -34,6 +34,8 @@ class StoreProjectRequest extends FormRequest
             'status' => ['required', 'in:active,featured,archived'],
             'tag_ids' => ['nullable', 'array'],
             'tag_ids.*' => ['exists:tags,id'],
+            'skill_ids' => ['nullable', 'array'],
+            'skill_ids.*' => ['exists:skills,id'],
         ];
     }
 

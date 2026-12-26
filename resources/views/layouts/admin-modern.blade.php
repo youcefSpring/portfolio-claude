@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>@yield('title', 'Teacher Admin Dashboard')</title>
+    <title>@yield('title', 'Dashboard')</title>
 
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -13,24 +13,6 @@
 
     <!-- Font Awesome -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-
-    <!-- Tailwind CSS CDN -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    fontFamily: {
-                        'sans': ['Inter', 'sans-serif'],
-                        'heading': ['Space Grotesk', 'sans-serif'],
-                    }
-                }
-            }
-        }
-    </script>
-
-    <!-- Axios CDN -->
-    <script src="https://unpkg.com/axios/dist/axios.min.js"></script>
 
     <style>
         :root {
@@ -57,6 +39,19 @@
             min-width: 0;
             transition: all 0.3s ease;
         }
+
+        .hidden, [hidden] { display: none !important; }
+
+        /* Formatted text of a blog post */
+        .article { line-height: 1.7; overflow-wrap: break-word; }
+        .article > * + * { margin-top: 1rem; }
+        .article :is(h1, h2, h3, h4) { font-weight: 600; font-size: 1.2rem; color: #111827; }
+        .article a { color: #2563eb; text-decoration: underline; }
+        .article ul { list-style: disc; padding-left: 1.5rem; }
+        .article ol { list-style: decimal; padding-left: 1.5rem; }
+        .article pre { background: #0f172a; color: #e2e8f0; border-radius: .5rem; padding: 1rem; overflow-x: auto; }
+        .article img, .article iframe { max-width: 100%; }
+        .article :is(th, td) { border: 1px solid #e5e7eb; padding: .4rem .6rem; }
 
         /* Hover effects for cards */
         .card-hover {
@@ -174,6 +169,7 @@
     </style>
 
     @stack('styles')
+    <link rel="stylesheet" href="{{ asset('css/app.css') }}?v={{ filemtime(public_path('css/app.css')) }}">
 </head>
 <body class="h-full bg-gray-50 overflow-x-hidden">
     <!-- Sidebar -->
@@ -181,7 +177,7 @@
         <!-- Sidebar Header -->
         <div class="sidebar-header flex items-center px-6 py-5 border-b border-slate-700 shrink-0">
             <i class="fas fa-chalkboard-teacher text-2xl text-blue-400 mr-3"></i>
-            <h3 class="text-lg font-semibold menu-text whitespace-nowrap truncate min-w-0">Teacher Dashboard</h3>
+            <h3 class="text-lg font-semibold menu-text whitespace-nowrap truncate min-w-0">Dashboard</h3>
             <button type="button" id="sidebarClose" class="md:hidden ml-auto -mr-2 p-2 text-gray-400 hover:text-white" aria-label="Close menu">
                 <i class="fas fa-xmark text-xl"></i>
             </button>
@@ -218,8 +214,8 @@
                         <a href="{{ route($route) }}" class="flex items-center px-3 py-2.5 rounded-lg text-gray-300 hover:bg-slate-700 hover:text-white transition-all duration-200 border-l-4 {{ request()->routeIs($pattern) ? 'border-blue-400 bg-slate-700 text-white' : 'border-transparent' }}">
                             <i class="fas {{ $icon }} w-6 text-center mr-3"></i>
                             <span class="menu-text">{{ $label }}</span>
-                            @if($route === 'admin.contact.index' && $unreadMessages > 0)
-                                <span class="ml-auto bg-red-500 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center">{{ $unreadMessages }}</span>
+                            @if($route === 'admin.contact.index')
+                                <span data-unread-count class="ml-auto bg-red-500 text-white text-xs rounded-full h-5 min-w-5 px-1 flex items-center justify-center {{ $unreadMessages ? '' : 'hidden' }}">{{ $unreadMessages > 99 ? '99+' : $unreadMessages }}</span>
                             @endif
                         </a>
                     </li>
@@ -277,9 +273,7 @@
                     <div class="relative">
                         <a href="{{ route('admin.contact.index', ['status' => 'unread']) }}" class="block text-gray-600 hover:text-gray-900 relative" aria-label="{{ $unreadMessages }} unread {{ Str::plural('message', $unreadMessages) }}">
                             <i class="fas fa-bell text-xl"></i>
-                            @if($unreadMessages)
-                                <span class="absolute -top-2 -right-2 bg-red-500 text-white text-xs rounded-full h-5 min-w-5 px-1 flex items-center justify-center">{{ $unreadMessages > 99 ? '99+' : $unreadMessages }}</span>
-                            @endif
+                            <span data-unread-count class="absolute -top-2 -right-2 bg-red-500 text-white text-xs rounded-full h-5 min-w-5 px-1 flex items-center justify-center {{ $unreadMessages ? '' : 'hidden' }}">{{ $unreadMessages > 99 ? '99+' : $unreadMessages }}</span>
                         </a>
                     </div>
 
@@ -333,22 +327,11 @@
             </div>
         </form>
     </dialog>
-    <div id="toasts" popover="manual" role="status"></div>
+    <div id="toasts" popover="manual" role="status" data-success="{{ session('success') }}" data-error="{{ session('error') ?? ($errors->any() ? 'Not saved. Please check the fields marked in red.' : '') }}"></div>
 
     <!-- JavaScript -->
     <script>
         document.addEventListener('DOMContentLoaded', function() {
-            // Global delete confirmation
-            document.body.addEventListener('click', function(e) {
-                const deleteButton = e.target.closest('[data-confirm-delete]');
-                if (deleteButton) {
-                    const message = deleteButton.getAttribute('data-confirm-message') || 'Are you sure you want to delete this item?';
-                    if (!confirm(message)) {
-                        e.preventDefault();
-                    }
-                }
-            });
-
             const sidebar = document.getElementById('sidebar');
             const sidebarToggle = document.getElementById('sidebarToggle');
             const overlay = document.querySelector('.overlay');
@@ -425,26 +408,7 @@
             });
         });
     </script>
-    <script>
-        function previewImages(event) {
-            const container = document.getElementById('image-preview-container');
-            container.innerHTML = '';
-            const files = event.target.files;
-            for (let i = 0; i < files.length; i++) {
-                const reader = new FileReader();
-                reader.onload = function(e) {
-                    const div = document.createElement('div');
-                    div.className = 'relative';
-                    div.innerHTML = '<img src="' + e.target.result + '" class="rounded-lg border border-gray-200 w-full h-24 object-cover">';
-                    container.appendChild(div);
-                };
-                reader.readAsDataURL(files[i]);
-            }
-        }
-    </script>
-
     <!-- App JavaScript -->
-    <script src="{{ asset('js/app.js') }}"></script>
     <script src="{{ asset('js/vendor/jquery-3.7.1.min.js') }}"></script>
     <script src="{{ asset('js/admin-crud.js') }}?v={{ filemtime(public_path('js/admin-crud.js')) }}"></script>
 

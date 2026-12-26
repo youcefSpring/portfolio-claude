@@ -6,106 +6,44 @@ use App\Http\Controllers\Controller;
 use App\Models\BlogPost;
 use App\Models\ContactMessage;
 use App\Models\Course;
+use App\Models\JobApplication;
+use App\Models\JobOffer;
 use App\Models\Project;
 use App\Models\Publication;
+use App\Models\Skill;
 use App\Models\User;
-use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
 {
-    /**
-     * Create a new controller instance.
-     */
-    public function __construct()
-    {
-        // $this->middleware('auth');
-    }
-
-    /**
-     * Show the admin dashboard.
-     */
     public function index(): View
     {
-        // Basic statistics
-        $stats = [
-            'courses' => Course::count(),
-            'projects' => Project::count(),
-            'publications' => Publication::count(),
-            'blog_posts' => BlogPost::count(),
-            'total_messages' => ContactMessage::count(),
-            'unread_messages' => ContactMessage::unread()->count(),
-            'profile_completion' => 85, // You can calculate this based on filled profile fields
-            'response_rate' => 95, // You can calculate this based on replied vs total messages
-        ];
+        $owner = User::siteOwner();
 
-        // Recent activities
-        $recentCourses = Course::latest()->limit(5)->get();
-        $recentProjects = Project::latest()->limit(5)->get();
-        $recentPosts = BlogPost::latest()->limit(5)->get();
-        $recentMessages = ContactMessage::latest()->limit(5)->get();
+        return view('admin.dashboard', [
+            'unreadMessages' => ContactMessage::unread()->latest()->limit(5)->get(),
+            'unreadCount' => ContactMessage::unread()->count(),
+            'pendingApplications' => JobApplication::with('jobOffer')->pending()->latest('applied_at')->limit(5)->get(),
+            'pendingCount' => JobApplication::pending()->count(),
 
-        // Content status breakdown
-        $contentStatus = [
-            'published_posts' => BlogPost::published()->count(),
-            'draft_posts' => BlogPost::draft()->count(),
-            'featured_projects' => Project::featured()->count(),
-            'active_courses' => Course::active()->count(),
-        ];
+            // What visitors can see today, out of everything stored
+            'content' => [
+                ['Projects', 'admin.projects', Project::whereIn('status', ['active', 'featured'])->count(), Project::count()],
+                ['Courses', 'admin.courses', Course::where('is_published', true)->count(), Course::count()],
+                ['Publications', 'admin.publications', Publication::count(), Publication::count()],
+                ['Blog posts', 'admin.blog', BlogPost::published()->count(), BlogPost::count()],
+                ['Skills', 'admin.skills', Skill::featured()->count(), Skill::count()],
+                ['Job offers', 'admin.job-offers', JobOffer::listed()->published()->count(), JobOffer::count()],
+            ],
 
-        // Public content overview
-        $publicContent = [
-            'featured_skills' => \App\Models\Skill::where('is_featured', true)->count(),
-            'featured_projects' => Project::featured()->count(),
-            'published_blog_posts' => BlogPost::published()->count(),
-            'active_courses' => Course::where('status', 'active')->count(),
-        ];
-
-        // Build recent activity from actual data
-        $recentActivity = collect();
-
-        // Add recent courses
-        $recentCourses->each(function ($course) use ($recentActivity) {
-            $recentActivity->push([
-                'type' => 'course',
-                'action' => 'Course Added',
-                'title' => $course->title,
-                'date' => $course->created_at->diffForHumans(),
-            ]);
-        });
-
-        // Add recent projects
-        $recentProjects->each(function ($project) use ($recentActivity) {
-            $recentActivity->push([
-                'type' => 'project',
-                'action' => 'Project Created',
-                'title' => $project->title,
-                'date' => $project->created_at->diffForHumans(),
-            ]);
-        });
-
-        // Add recent blog posts
-        $recentPosts->each(function ($post) use ($recentActivity) {
-            $recentActivity->push([
-                'type' => 'blog',
-                'action' => 'Blog Post Published',
-                'title' => $post->title,
-                'date' => $post->created_at->diffForHumans(),
-            ]);
-        });
-
-        // Sort by creation date and limit to 10 most recent
-        $recentActivity = $recentActivity->sortByDesc('date')->take(10);
-
-        return view('admin.dashboard-modern', compact(
-            'stats',
-            'recentCourses',
-            'recentProjects',
-            'recentPosts',
-            'recentMessages',
-            'contentStatus',
-            'recentActivity',
-            'publicContent'
-        ));
+            'missing' => array_keys(array_filter([
+                'Photo' => ! $owner?->avatar_url,
+                'CV' => ! $owner?->hasCv(),
+                'Title' => blank($owner?->title),
+                'Biography' => blank($owner?->bio),
+                'Years of experience' => blank($owner?->years_experience),
+                'Phone' => blank($owner?->phone),
+            ])),
+        ]);
     }
 }

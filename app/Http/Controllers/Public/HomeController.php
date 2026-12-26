@@ -24,9 +24,10 @@ class HomeController extends Controller
     public function index(): View
     {
         // Get the main admin user (our profile)
-        $teacher = User::where('role', 'admin')
-            ->with(['experiences' => fn($query) => $query->latest(), 'education' => fn($query) => $query->latest()])
-            ->first();
+        $teacher = User::siteOwner()?->load([
+            'experiences' => fn ($query) => $query->orderByDesc('is_current')->orderByDesc('start_date'),
+            'education' => fn ($query) => $query->orderByDesc('is_current')->orderByDesc('start_date'),
+        ]);
 
         // Get ALL active projects with tags and skills
         $projects = Project::with(['tags', 'skills'])
@@ -34,6 +35,7 @@ class HomeController extends Controller
                 $query->where('status', 'active')
                       ->orWhere('status', 'featured');
             })
+            ->orderByRaw("case when status = 'featured' then 0 else 1 end")
             ->orderBy('date_completed', 'desc')
             ->get();
 
@@ -52,6 +54,8 @@ class HomeController extends Controller
         $latestPublications = Publication::latest()
             ->limit(3)
             ->get();
+
+        $publicationCount = Publication::count();
 
         // Get latest published courses
         $courses = Course::where('is_published', true)
@@ -73,6 +77,7 @@ class HomeController extends Controller
             'latestPosts',
             'featuredSkills',
             'latestPublications',
+            'publicationCount',
             'courses',
             'recentJobs'
         ));

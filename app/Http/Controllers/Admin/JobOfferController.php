@@ -2,13 +2,17 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Admin\Concerns\RespondsToCrud;
+use App\Http\Controllers\Admin\Concerns\StoresPublicFiles;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreJobOfferRequest;
 use App\Http\Requests\UpdateJobOfferRequest;
 use App\Models\JobOffer;
 use App\Models\Skill;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -16,181 +20,114 @@ use ZipArchive;
 
 class JobOfferController extends Controller
 {
-    /**
-     * Display a listing of job offers.
-     */
-    public function index(Request $request): View
+    use RespondsToCrud, StoresPublicFiles;
+
+    public function index(Request $request): View|JsonResponse
     {
-        $query = JobOffer::with(['user', 'applications', 'skills']);
+        $query = JobOffer::withCount(['applications', 'applications as pending_count' => fn ($q) => $q->where('status', 'pending')])
+            ->when($request->input('search'), fn ($query, $search) => $query->where(fn ($q) => $q
+                ->where('title', 'like', "%{$search}%")
+                ->orWhere('description', 'like', "%{$search}%")))
+            ->when($request->input('type'), fn ($query, $type) => $query->where('project_type', $type));
 
-        // Search functionality
-        if ($request->has('search') && $request->search) {
-            $query->where('title', 'like', '%'.$request->search.'%')
-                ->orWhere('description', 'like', '%'.$request->search.'%');
-        }
+        $counts = JobOffer::selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
 
-        // Filter by status
-        if ($request->has('status') && $request->status) {
-            $query->where('status', $request->status);
-        }
-
-        // Filter by project type
-        if ($request->has('type') && $request->type) {
-            $query->where('project_type', $request->type);
-        }
-
-        $jobOffers = $query->latest()->paginate(10);
-
-        return view('admin.job-offers.index', compact('jobOffers'));
-    }
-
-    /**
-     * Show the form for creating a new job offer.
-     */
-    public function create(): View
-    {
-        $skills = Skill::ordered()->get();
-
-        return view('admin.job-offers.create', compact('skills'));
-    }
-
-    /**
-     * Store a newly created job offer.
-     */
-    public function store(StoreJobOfferRequest $request): RedirectResponse
-    {
-        $data = $request->validated();
-        $data['user_id'] = auth()->id();
-
-        // Handle image uploads
-        if ($request->hasFile('images')) {
-            $imagePaths = [];
-            foreach ($request->file('images') as $image) {
-                $imagePaths[] = $image->store('images/job-offers', 'public');
-            }
-            $data['images'] = $imagePaths;
-        }
-
-        // Set published_at if not provided
-        if (! isset($data['published_at'])) {
-            $data['published_at'] = now();
-        }
-
-        $jobOffer = JobOffer::create($data);
-
-        // Attach skills
-        if ($request->has('skill_ids') && $request->skill_ids) {
-            $jobOffer->skills()->attach($request->skill_ids);
-        }
-
-        return redirect()->route('admin.job-offers.index')
-            ->with('success', 'Job offer created successfully.');
-    }
-
-    /**
-     * Display the specified job offer.
-     */
-    public function show(JobOffer $jobOffer): View
-    {
-        $jobOffer->load(['user', 'skills', 'applications' => function ($query) {
-            $query->latest('applied_at');
-        }]);
-
-        // Get applications statistics
-        $stats = [
-            'total' => $jobOffer->applications()->count(),
-            'pending' => $jobOffer->applications()->where('status', 'pending')->count(),
-            'reviewed' => $jobOffer->applications()->where('status', 'reviewed')->count(),
-            'shortlisted' => $jobOffer->applications()->where('status', 'shortlisted')->count(),
-            'accepted' => $jobOffer->applications()->where('status', 'accepted')->count(),
-            'rejected' => $jobOffer->applications()->where('status', 'rejected')->count(),
+        $data = [
+            'counts' => $counts->all() + ['' => $counts->sum()],
+            'jobOffers' => $query->when($request->input('status'), fn ($query, $status) => $query->where('status', $status))
+                ->latest()->paginate(15)->withQueryString(),
         ];
 
-        return view('admin.job-offers.show', compact('jobOffer', 'stats'));
+        return $request->ajax()
+            ? $this->fragment('admin.job-offers._list', $data)
+            : view('admin.job-offers.index', $data);
     }
 
-    /**
-     * Show the form for editing the specified job offer.
-     */
-    public function edit(JobOffer $jobOffer): View
+    public function create(Request $request): JsonResponse|RedirectResponse
     {
-        $skills = Skill::ordered()->get();
-        $jobOffer->load('skills');
-
-        return view('admin.job-offers.edit', compact('jobOffer', 'skills'));
+        return $request->ajax()
+            ? $this->fragment('admin.job-offers._form', ['jobOffer' => new JobOffer] + $this->formOptions(), 'Add job offer')
+            : $this->openOnIndex('admin.job-offers.index', 'create');
     }
 
-    /**
-     * Update the specified job offer.
-     */
-    public function update(UpdateJobOfferRequest $request, JobOffer $jobOffer): RedirectResponse
+    public function show(Request $request, JobOffer $jobOffer): JsonResponse|RedirectResponse
     {
-        $data = $request->validated();
+        return $request->ajax()
+            ? $this->fragment('admin.job-offers._panel', ['jobOffer' => $jobOffer->load(['skills', 'applications' => fn ($query) => $query->latest('applied_at')])], $jobOffer->title)
+            : $this->openOnIndex('admin.job-offers.index', 'show:' . $jobOffer->getRouteKey());
+    }
 
-        // Handle image uploads
-        if ($request->hasFile('images')) {
-            $imagePaths = $jobOffer->images ?? [];
-            foreach ($request->file('images') as $image) {
-                $imagePaths[] = $image->store('images/job-offers', 'public');
-            }
-            $data['images'] = $imagePaths;
-        }
+    public function edit(Request $request, JobOffer $jobOffer): JsonResponse|RedirectResponse
+    {
+        return $request->ajax()
+            ? $this->fragment('admin.job-offers._form', ['jobOffer' => $jobOffer] + $this->formOptions(), 'Edit job offer')
+            : $this->openOnIndex('admin.job-offers.index', 'edit:' . $jobOffer->getRouteKey());
+    }
 
-        // Handle featured checkbox
-        $data['featured'] = $request->has('featured');
+    public function store(StoreJobOfferRequest $request): JsonResponse|RedirectResponse
+    {
+        $jobOffer = JobOffer::create($this->attributes($request) + ['user_id' => $request->user()->id]);
+        $jobOffer->skills()->sync($request->input('skill_ids') ?: []);
 
-        $jobOffer->update($data);
+        return $this->outcome($request, 'admin.job-offers.index', 'Job offer created successfully.');
+    }
 
-        // Sync skills
+    public function update(UpdateJobOfferRequest $request, JobOffer $jobOffer): JsonResponse|RedirectResponse
+    {
+        $jobOffer->update($this->attributes($request, $jobOffer));
+
         if ($request->has('skill_ids')) {
-            $jobOffer->skills()->sync($request->skill_ids);
-        } else {
-            $jobOffer->skills()->detach();
+            $jobOffer->skills()->sync($request->input('skill_ids') ?: []);
         }
 
-        return redirect()->route('admin.job-offers.show', $jobOffer)
-            ->with('success', 'Job offer updated successfully.');
+        return $this->outcome($request, 'admin.job-offers.index', 'Job offer updated successfully.');
     }
 
-    /**
-     * Remove the specified job offer.
-     */
-    public function destroy(Request $request, JobOffer $jobOffer): RedirectResponse
+    public function destroy(Request $request, JobOffer $jobOffer): JsonResponse|RedirectResponse
     {
+        // One by one, so each applicant's CV file is removed too
+        $jobOffer->applications->each->delete();
         $jobOffer->delete();
 
-        return redirect()->route('admin.job-offers.index')
-            ->with('success', 'Job offer deleted successfully.');
+        return $this->outcome($request, 'admin.job-offers.index', 'Job offer deleted successfully.');
+    }
+
+    public function toggleFeatured(Request $request, JobOffer $jobOffer): JsonResponse|RedirectResponse
+    {
+        $jobOffer->update(['featured' => ! $jobOffer->featured]);
+
+        return $this->outcome($request, 'admin.job-offers.index', $jobOffer->featured ? 'Job offer is now featured.' : 'Job offer is no longer featured.');
+    }
+
+    public function updateStatus(Request $request, JobOffer $jobOffer): JsonResponse|RedirectResponse
+    {
+        $jobOffer->update($request->validate(['status' => 'required|in:active,closed,filled,cancelled']));
+
+        return $this->outcome($request, 'admin.job-offers.index', 'Job offer status updated successfully.');
+    }
+
+    private function formOptions(): array
+    {
+        return ['skills' => Skill::ordered()->get()];
     }
 
     /**
-     * Toggle featured status.
+     * Column values. New pictures are added to the existing ones; only those
+     * ticked for removal are deleted.
      */
-    public function toggleFeatured(JobOffer $jobOffer): RedirectResponse
+    private function attributes(StoreJobOfferRequest|UpdateJobOfferRequest $request, ?JobOffer $jobOffer = null): array
     {
-        $jobOffer->update([
-            'featured' => ! $jobOffer->featured,
-        ]);
+        $data = Arr::except($request->validated(), ['skill_ids', 'images']);
+        $data['published_at'] ??= $jobOffer?->published_at ?? now();
 
-        $status = $jobOffer->featured ? 'featured' : 'unfeatured';
+        $images = $jobOffer->images ?? [];
+        $removed = array_intersect($images, (array) $request->input('remove_images'));
+        array_map($this->deletePublicFile(...), $removed);
 
-        return back()->with('success', "Job offer marked as {$status}.");
-    }
+        $added = array_map(fn ($image) => $image->store('images/job-offers', 'public'), $request->file('images', []));
+        $data['images'] = [...array_diff($images, $removed), ...$added];
 
-    /**
-     * Update job offer status.
-     */
-    public function updateStatus(Request $request, JobOffer $jobOffer): RedirectResponse
-    {
-        $request->validate([
-            'status' => 'required|in:active,closed,filled,cancelled',
-        ]);
-
-        $jobOffer->update([
-            'status' => $request->status,
-        ]);
-
-        return back()->with('success', 'Job offer status updated successfully.');
+        return $data;
     }
 
     /**

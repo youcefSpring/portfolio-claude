@@ -185,42 +185,16 @@
                         @method('PUT')
 
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4 lg:gap-6">
-                            <div>
-                                <label for="website" class="block text-sm font-medium text-gray-700 mb-2">Personal Website</label>
-                                <input type="url" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors @error('website') border-red-500 @enderror"
-                                       id="website" name="website" value="{{ old('website', $user->website) }}">
-                                @error('website')
-                                    <p class="text-red-500 text-sm mt-1">{{ $message }}</p>
-                                @enderror
-                            </div>
-                            <div>
-                                <label for="linkedin_url" class="block text-sm font-medium text-gray-700 mb-2">LinkedIn Profile</label>
-                                <input type="url" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors @error('linkedin_url') border-red-500 @enderror"
-                                       id="linkedin_url" name="linkedin_url" value="{{ old('linkedin_url', $user->linkedin_url) }}">
-                                @error('linkedin_url')
-                                    <p class="text-red-500 text-sm mt-1">{{ $message }}</p>
-                                @enderror
-                            </div>
-                        </div>
-
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 lg:gap-6 mt-4 lg:mt-6">
-                            <div>
-                                <label for="orcid_id" class="block text-sm font-medium text-gray-700 mb-2">ORCID iD</label>
-                                <input type="text" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors @error('orcid_id') border-red-500 @enderror"
-                                       id="orcid_id" name="orcid_id" value="{{ old('orcid_id', $user->orcid_id) }}"
-                                       placeholder="0000-0000-0000-0000">
-                                @error('orcid_id')
-                                    <p class="text-red-500 text-sm mt-1">{{ $message }}</p>
-                                @enderror
-                            </div>
-                            <div>
-                                <label for="google_scholar_url" class="block text-sm font-medium text-gray-700 mb-2">Google Scholar Profile</label>
-                                <input type="url" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors @error('google_scholar_url') border-red-500 @enderror"
-                                       id="google_scholar_url" name="google_scholar_url" value="{{ old('google_scholar_url', $user->google_scholar_url) }}">
-                                @error('google_scholar_url')
-                                    <p class="text-red-500 text-sm mt-1">{{ $message }}</p>
-                                @enderror
-                            </div>
+                            @foreach(['github' => 'GitHub', 'linkedin' => 'LinkedIn', 'google_scholar' => 'Google Scholar', 'researchgate' => 'ResearchGate', 'orcid' => 'ORCID', 'website' => 'Personal website', 'twitter' => 'Twitter / X', 'youtube' => 'YouTube', 'facebook' => 'Facebook', 'instagram' => 'Instagram'] as $field => $label)
+                                <div>
+                                    <label for="{{ $field }}" class="block text-sm font-medium text-gray-700 mb-2">{{ $label }}</label>
+                                    <input type="url" id="{{ $field }}" name="{{ $field }}" value="{{ old($field, $user->$field) }}" placeholder="https://" maxlength="255"
+                                           class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                                    @error($field)
+                                        <p class="text-red-600 text-sm mt-1">{{ $message }}</p>
+                                    @enderror
+                                </div>
+                            @endforeach
                         </div>
 
                         <div class="flex justify-end mt-6">
@@ -279,6 +253,34 @@
                         <button type="submit" class="inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium">
                             <i class="fas fa-upload mr-2"></i>Update Picture
                         </button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- CV -->
+            <div class="bg-white rounded-xl shadow-sm border border-gray-100 mb-6 lg:mb-8">
+                <div class="p-4 lg:p-6 border-b border-gray-100">
+                    <h2 class="text-lg font-semibold text-gray-900 flex items-center"><i class="fas fa-file-pdf mr-2 text-blue-600"></i>CV</h2>
+                </div>
+                <div class="p-4 lg:p-6 space-y-4">
+                    @if($user->hasCv())
+                        <div class="flex items-center justify-between gap-3 text-sm">
+                            <a href="{{ route('download-cv') }}" class="font-medium text-blue-600 hover:underline">Download current CV</a>
+                            <form method="POST" action="{{ route('admin.profile.delete-cv') }}" data-confirm="Delete your CV from the site?">
+                                @csrf
+                                @method('DELETE')
+                                <button type="submit" class="font-medium text-red-600 hover:text-red-700">Delete</button>
+                            </form>
+                        </div>
+                    @else
+                        <p class="text-sm text-gray-600">No CV yet. Once added, a “Download CV” button appears on your homepage.</p>
+                    @endif
+                    <form method="POST" action="{{ route('admin.profile.upload-cv') }}" enctype="multipart/form-data" class="space-y-3">
+                        @csrf
+                        <input type="file" name="cv_file" accept="application/pdf" required aria-label="CV as a PDF" class="w-full text-sm text-gray-600 border border-gray-300 rounded-lg file:mr-3 file:px-4 file:py-2 file:border-0 file:bg-gray-100 file:text-gray-700">
+                        <p class="text-xs text-gray-500">PDF, up to 10 MB.</p>
+                        @error('cv_file')<p class="text-red-600 text-sm">{{ $message }}</p>@enderror
+                        <button type="submit" class="inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium"><i class="fas fa-upload mr-2"></i>{{ $user->hasCv() ? 'Replace CV' : 'Upload CV' }}</button>
                     </form>
                 </div>
             </div>

@@ -97,7 +97,8 @@ class Course extends Model
         });
 
         static::updating(function ($course) {
-            if ($course->isDirty('title')) {
+            // A new title must not break links already shared, so only fill a missing slug
+            if (empty($course->slug)) {
                 $course->slug = Str::slug($course->title);
             }
         });

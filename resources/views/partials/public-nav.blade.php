@@ -1,83 +1,44 @@
-{{--
-    Shared public navbar (home page + layouts.public).
-    Expects $brand. $navLinks (anchor => label) is optional: the home page passes
-    the sections it actually renders; other pages compute the same list here.
---}}
+{{-- Public navbar. Expects $brand. Only sections that have content are linked. --}}
 @php
-    if (! isset($navLinks)) {
-        $owner = \App\Models\User::where('role', 'admin')->withCount(['education', 'experiences'])->first();
+    $owner = \App\Models\User::siteOwner()?->loadCount(['education', 'experiences']);
 
-        $navLinks = array_filter([
-            'projects' => \App\Models\Project::whereIn('status', ['active', 'featured'])->exists() ? 'Projects' : null,
-            'courses' => \App\Models\Course::where('is_published', true)->exists() ? 'Courses' : null,
-            'about' => ($owner && ($owner->education_count || $owner->experiences_count || $owner->years_experience)) ? 'About' : null,
-            'skills' => \App\Models\Skill::where('is_featured', true)->exists() ? 'Skills' : null,
-            'publications' => \App\Models\Publication::exists() ? 'Publications' : null,
-            'blog' => \App\Models\BlogPost::published()->exists() ? 'Writing' : null,
-        ]);
-    }
+    $navLinks = array_filter([
+        'projects' => \App\Models\Project::whereIn('status', ['active', 'featured'])->exists() ? 'Projects' : null,
+        'experience' => $owner?->experiences_count ? 'Experience' : null,
+        'courses' => \App\Models\Course::where('is_published', true)->exists() ? 'Courses' : null,
+        'publications' => \App\Models\Publication::exists() ? 'Publications' : null,
+        'education' => $owner?->education_count ? 'Education' : null,
+        'blog' => \App\Models\BlogPost::published()->exists() ? 'Writing' : null,
+    ]);
 
     // Anchors only resolve on the home page; elsewhere point back to it.
     $anchorBase = request()->routeIs('home') ? '' : url('/');
 @endphp
 
-<nav id="nav" class="fixed top-0 inset-x-0 z-50 transition-all duration-300 border-b border-base">
+<nav id="nav" aria-label="Main" class="fixed top-0 inset-x-0 z-50 border-b border-transparent transition-colors duration-300">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div class="flex justify-between items-center h-16">
-            <a href="{{ url('/') }}" class="text-lg font-heading font-bold t-hi tracking-tight">
-                {{ $brand }}<span class="accent">.</span>
-            </a>
+        <div class="flex justify-between items-center h-16 gap-4">
+            <a href="{{ url('/') }}" class="display text-lg font-bold t-hi truncate">{{ $brand }}</a>
 
-            <div class="hidden md:flex items-center gap-1">
-                @foreach($navLinks as $anchor => $label)
-                    <a href="{{ $anchorBase }}#{{ $anchor }}" class="px-3 py-2 text-sm font-medium t-mid hover-hi rounded-lg transition-colors">{{ $label }}</a>
-                @endforeach
-                <a href="{{ route('jobs.index') }}" class="px-3 py-2 text-sm font-medium rounded-lg transition-colors {{ request()->routeIs('jobs.*') ? 't-hi' : 't-mid hover-hi' }}">Work With Me</a>
-
-                <button type="button" id="theme-toggle" aria-label="Toggle dark mode"
-                        class="ml-1 w-9 h-9 flex items-center justify-center rounded-full border border-base t-mid hover-hi transition-colors">
-                    <i class="fas fa-moon text-sm" data-theme-icon></i>
-                </button>
-
-                @auth
-                    <a href="{{ route('admin.dashboard') }}" class="px-3 py-2 text-sm font-medium t-mid hover-hi transition-colors">
-                        <i class="fas fa-user-shield mr-1"></i>Dashboard
-                    </a>
-                    <form method="POST" action="{{ route('logout') }}" class="inline">
-                        @csrf
-                        <button type="submit" aria-label="Logout" class="px-3 py-2 text-sm font-medium t-low hover:text-red-500 transition-colors">
-                            <i class="fas fa-sign-out-alt"></i>
-                        </button>
-                    </form>
-                @else
-                    <a href="{{ route('login') }}" class="ml-2 px-4 py-2 text-sm font-semibold rounded-full btn-solid transition-opacity">Login</a>
-                @endauth
-            </div>
-
-            <div class="flex items-center gap-2 md:hidden">
-                <button type="button" id="theme-toggle-mobile" aria-label="Toggle dark mode"
-                        class="w-9 h-9 flex items-center justify-center rounded-full border border-base t-mid">
-                    <i class="fas fa-moon text-sm" data-theme-icon></i>
-                </button>
-                <button type="button" id="mobile-menu-btn" aria-label="Toggle menu" aria-expanded="false" class="p-2 t-mid rounded-lg">
-                    <i class="fas fa-bars"></i>
-                </button>
+            <div class="flex items-center gap-1 shrink-0">
+                <div class="hidden lg:flex items-center gap-1">
+                    @foreach($navLinks as $anchor => $label)
+                        <a href="{{ $anchorBase }}#{{ $anchor }}" class="px-3 py-2 text-sm font-medium t-mid hover-hi">{{ $label }}</a>
+                    @endforeach
+                    <a href="{{ route('jobs.index') }}" class="px-3 py-2 text-sm font-medium {{ request()->routeIs('jobs.*') ? 't-hi' : 't-mid hover-hi' }}">Work With Me</a>
+                    <a href="{{ $anchorBase }}#contact" class="mx-2 px-5 py-2 text-sm font-semibold rounded-full btn-solid">Contact</a>
+                </div>
+                <button type="button" data-theme-toggle aria-label="Change colours" class="w-10 h-10 flex items-center justify-center rounded-full t-mid hover-hi"><i class="fas fa-moon text-sm"></i></button>
+                <button type="button" id="mobile-menu-btn" aria-label="Menu" aria-controls="mobile-menu" aria-expanded="false" class="lg:hidden w-10 h-10 t-hi"><i class="fas fa-bars"></i></button>
             </div>
         </div>
+    </div>
 
-        <!-- Mobile menu -->
-        <div id="mobile-menu" class="hidden md:hidden mobile-panel pb-4 pt-2">
-            <div class="flex flex-col">
-                @foreach($navLinks as $anchor => $label)
-                    <a href="{{ $anchorBase }}#{{ $anchor }}" class="px-3 py-2 text-sm font-medium t-mid rounded-lg">{{ $label }}</a>
-                @endforeach
-                <a href="{{ route('jobs.index') }}" class="px-3 py-2 text-sm font-medium t-mid rounded-lg">Work With Me</a>
-                @auth
-                    <a href="{{ route('admin.dashboard') }}" class="px-3 py-2 text-sm font-medium t-mid rounded-lg">Dashboard</a>
-                @else
-                    <a href="{{ route('login') }}" class="px-3 py-2 text-sm font-medium t-mid rounded-lg">Login</a>
-                @endauth
-            </div>
-        </div>
+    <div id="mobile-menu" class="hidden lg:hidden mobile-panel px-4 sm:px-6 pb-5 pt-2">
+        @foreach($navLinks as $anchor => $label)
+            <a href="{{ $anchorBase }}#{{ $anchor }}" class="block py-3 font-medium t-hi">{{ $label }}</a>
+        @endforeach
+        <a href="{{ route('jobs.index') }}" class="block py-3 font-medium t-hi">Work With Me</a>
+        <a href="{{ $anchorBase }}#contact" class="block mt-2 px-5 py-3 text-center font-semibold rounded-full btn-solid">Contact</a>
     </div>
 </nav>

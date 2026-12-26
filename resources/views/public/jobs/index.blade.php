@@ -2,25 +2,12 @@
 
 @section('title', 'Work With Me')
 
-@push('styles')
-<style>
-    .field {
-        background: var(--card);
-        border: 1px solid var(--border);
-        color: var(--text-hi);
-    }
-    .field:focus { outline: none; border-color: var(--border-strong); }
-    .field option { background: var(--bg); color: var(--text-hi); }
-</style>
-@endpush
-
 @section('content')
 <!-- Header -->
-<header class="relative overflow-hidden aurora pt-24 pb-8 lg:pt-28 lg:pb-10">
-    <div class="absolute inset-0 grid-bg"></div>
+<header class="relative overflow-hidden page-head pt-24 pb-8 lg:pt-28 lg:pb-10">
+    <canvas data-terrain class="terrain" aria-hidden="true"></canvas>
 
     <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <span class="text-xs font-semibold tracking-[0.2em] uppercase accent">Opportunities</span>
         <h1 class="mt-1 text-3xl md:text-4xl font-extrabold t-hi">Work With Me</h1>
         <p class="mt-2 text-sm t-mid max-w-2xl leading-relaxed">
             Current consulting and freelance opportunities. I'm always open to projects and collaborations that challenge and inspire.

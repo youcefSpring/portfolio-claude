@@ -8,9 +8,9 @@
         @include('admin.tags._list')
     </x-admin.crud>
 
-    Set wide for long forms.
+    Set wide for long forms, widePanel for details that need room (a CV).
 --}}
-@props(['url', 'title', 'subtitle' => null, 'wide' => false, 'actions' => null, 'filters' => null])
+@props(['url', 'title', 'subtitle' => null, 'wide' => false, 'widePanel' => false, 'actions' => null, 'filters' => null])
 
 <div data-crud="{{ $url }}">
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
@@ -43,10 +43,15 @@
     </div>
 </dialog>
 
-<dialog id="crud-panel" class="crud-dialog crud-panel w-full max-w-lg h-dvh max-h-none ml-auto mr-0 my-0 shadow-2xl bg-white" aria-labelledby="crud-panel-title">
+<dialog id="crud-panel" class="crud-dialog crud-panel w-full {{ $widePanel ? 'max-w-3xl' : 'max-w-lg' }} h-dvh max-h-none ml-auto mr-0 my-0 shadow-2xl bg-white" aria-labelledby="crud-panel-title">
     <div class="flex flex-col h-full">
         <div class="flex items-center justify-between gap-4 px-6 py-4 border-b border-gray-100 shrink-0">
-            <h2 id="crud-panel-title" data-title class="text-lg font-semibold text-gray-900 truncate"></h2>
+            <h2 id="crud-panel-title" data-title class="text-lg font-semibold text-gray-900 truncate flex-1"></h2>
+            <div data-steps class="hidden flex items-center gap-1 text-xs text-gray-500">
+                <span data-position class="mr-1 whitespace-nowrap"></span>
+                <button type="button" data-step="-1" class="w-8 h-8 rounded-lg hover:bg-gray-100" aria-label="Previous" title="Previous (←)"><i class="fas fa-chevron-left"></i></button>
+                <button type="button" data-step="1" class="w-8 h-8 rounded-lg hover:bg-gray-100" aria-label="Next" title="Next (→)"><i class="fas fa-chevron-right"></i></button>
+            </div>
             <button type="button" data-close class="p-2 -mr-2 text-gray-400 hover:text-gray-700 rounded-lg hover:bg-gray-100" aria-label="Close"><i class="fas fa-times"></i></button>
         </div>
         <div data-body class="flex flex-col flex-1 min-h-0"></div>

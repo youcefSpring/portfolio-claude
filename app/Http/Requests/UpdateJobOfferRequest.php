@@ -38,7 +38,8 @@ class UpdateJobOfferRequest extends FormRequest
             'published_at' => ['nullable', 'date'],
             'skill_ids' => ['nullable', 'array'],
             'skill_ids.*' => ['exists:skills,id'],
-            'images' => ['nullable'],
+            'images' => ['nullable', 'array', 'max:10'],
+            'images.*' => ['image', 'mimes:jpg,jpeg,png,gif,webp', 'max:5120'],
         ];
     }
 

@@ -105,12 +105,10 @@ Route::middleware(['auth', 'staff'])->prefix('admin')->name('admin.')->group(fun
     // Projects Management
     Route::resource('projects', AdminProjectController::class);
 
-    // Background: education & experience (modal-driven, no create/edit/show pages)
+    // Background: education & experience
     Route::resource('education', \App\Http\Controllers\Admin\EducationController::class)
-        ->only(['index', 'store', 'update', 'destroy'])
         ->parameters(['education' => 'education']);
-    Route::resource('experiences', \App\Http\Controllers\Admin\ExperienceController::class)
-        ->only(['index', 'store', 'update', 'destroy']);
+    Route::resource('experiences', \App\Http\Controllers\Admin\ExperienceController::class);
 
     // Blog Posts Management
     Route::resource('blog', AdminBlogPostController::class);

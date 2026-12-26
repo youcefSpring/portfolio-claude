@@ -60,7 +60,8 @@ class StoreBlogPostRequest extends FormRequest
      */
     protected function prepareForValidation(): void
     {
-        if (empty($this->slug) && $this->title) {
+        // When editing, a slug that was not sent stays as it is
+        if ((! $this->route('blog') || $this->has('slug')) && empty($this->slug) && $this->title) {
             $this->merge([
                 'slug' => \Illuminate\Support\Str::slug($this->title),
             ]);

@@ -41,6 +41,8 @@ class UpdateProjectRequest extends FormRequest
             'status' => ['required', 'in:active,featured,archived'],
             'tag_ids' => ['nullable', 'array'],
             'tag_ids.*' => ['exists:tags,id'],
+            'skill_ids' => ['nullable', 'array'],
+            'skill_ids.*' => ['exists:skills,id'],
         ];
     }
 
@@ -75,7 +77,8 @@ class UpdateProjectRequest extends FormRequest
      */
     protected function prepareForValidation(): void
     {
-        if (empty($this->slug) && $this->title) {
+        // When editing, a slug that was not sent stays as it is
+        if ($this->has('slug') && empty($this->slug) && $this->title) {
             $this->merge([
                 'slug' => \Illuminate\Support\Str::slug($this->title),
             ]);

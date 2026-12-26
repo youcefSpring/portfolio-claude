@@ -49,7 +49,7 @@ class AdminAreaTest extends TestCase
         $this->post(route('admin.contact.mark-all-read'))->assertRedirect(route('admin.contact.index'));
         $this->assertSame(0, ContactMessage::unread()->count());
 
-        $this->get(route('admin.contact.show', $first))->assertOk();
+        $this->get(route('admin.contact.show', $first))->assertRedirect(route('admin.contact.index', ['open' => 'show:' . $first->id]));
         $this->put(route('admin.contact.update-status', $first), ['status' => 'spam'])->assertSessionHasNoErrors();
         $this->assertSame('spam', $first->refresh()->status);
 
@@ -66,6 +66,6 @@ class AdminAreaTest extends TestCase
             'title' => 'Hello', 'slug' => 'hello', 'content' => str_repeat('b', 120), 'status' => 'published',
         ])->assertSessionHasNoErrors();
 
-        $this->get(route('admin.blog.show', $post))->assertOk()->assertSee(route('blog.show', $post));
+        $this->get(route('admin.blog.show', $post), ['X-Requested-With' => 'XMLHttpRequest'])->assertOk()->assertJsonPath('title', 'Hello');
     }
 }

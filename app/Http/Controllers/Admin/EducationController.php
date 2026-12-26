@@ -2,63 +2,69 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Admin\Concerns\RespondsToCrud;
 use App\Http\Controllers\Controller;
 use App\Models\Education;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class EducationController extends Controller
 {
-    /**
-     * Display all education entries.
-     */
-    public function index(): View
-    {
-        $education = Education::orderBy('start_date', 'desc')->get();
+    use RespondsToCrud;
 
-        return view('admin.education.index', compact('education'));
+    public function index(Request $request): View|JsonResponse
+    {
+        $data = ['entries' => Education::orderByDesc('is_current')->orderByDesc('start_date')->get()];
+
+        return $request->ajax()
+            ? $this->fragment('admin.education._list', $data)
+            : view('admin.education.index', $data);
     }
 
-    /**
-     * Store a new education entry.
-     */
-    public function store(Request $request): RedirectResponse
+    public function create(Request $request): JsonResponse|RedirectResponse
     {
-        $data = $this->validated($request);
-        $data['user_id'] = auth()->id();
-
-        Education::create($data);
-
-        return redirect()->route('admin.education.index')
-            ->with('success', 'Education entry created successfully.');
+        return $request->ajax()
+            ? $this->fragment('admin.education._form', ['education' => new Education], 'Add education')
+            : $this->openOnIndex('admin.education.index', 'create');
     }
 
-    /**
-     * Update an education entry.
-     */
-    public function update(Request $request, Education $education): RedirectResponse
+    public function show(Request $request, Education $education): JsonResponse|RedirectResponse
+    {
+        return $request->ajax()
+            ? $this->fragment('admin.education._panel', ['education' => $education], $education->degree)
+            : $this->openOnIndex('admin.education.index', 'show:' . $education->getRouteKey());
+    }
+
+    public function edit(Request $request, Education $education): JsonResponse|RedirectResponse
+    {
+        return $request->ajax()
+            ? $this->fragment('admin.education._form', ['education' => $education], 'Edit education')
+            : $this->openOnIndex('admin.education.index', 'edit:' . $education->getRouteKey());
+    }
+
+    public function store(Request $request): JsonResponse|RedirectResponse
+    {
+        Education::create($this->validated($request) + ['user_id' => $request->user()->id]);
+
+        return $this->outcome($request, 'admin.education.index', 'Education entry created successfully.');
+    }
+
+    public function update(Request $request, Education $education): JsonResponse|RedirectResponse
     {
         $education->update($this->validated($request));
 
-        return redirect()->route('admin.education.index')
-            ->with('success', 'Education entry updated successfully.');
+        return $this->outcome($request, 'admin.education.index', 'Education entry updated successfully.');
     }
 
-    /**
-     * Delete an education entry.
-     */
-    public function destroy(Education $education): RedirectResponse
+    public function destroy(Request $request, Education $education): JsonResponse|RedirectResponse
     {
         $education->delete();
 
-        return redirect()->route('admin.education.index')
-            ->with('success', 'Education entry deleted successfully.');
+        return $this->outcome($request, 'admin.education.index', 'Education entry deleted successfully.');
     }
 
-    /**
-     * Shared validation. A current course of study has no end date.
-     */
     private function validated(Request $request): array
     {
         $data = $request->validate([

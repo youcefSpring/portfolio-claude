@@ -53,7 +53,7 @@ class UpdateCourseRequest extends FormRequest
             'image' => ['nullable', 'image', 'mimes:jpeg,png,jpg,gif,svg,webp', 'max:5120'],
             'start_date' => ['nullable', 'date'],
             'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
-            'status' => ['nullable', 'in:active,archived,draft,upcoming,completed'],
+            'status' => ['nullable', 'in:active,archived'],
             'is_active' => ['nullable', 'boolean'],
             'is_featured' => ['nullable', 'boolean'],
             'is_published' => ['nullable', 'boolean'],
@@ -86,7 +86,8 @@ class UpdateCourseRequest extends FormRequest
      */
     protected function prepareForValidation(): void
     {
-        if (empty($this->slug) && $this->title) {
+        // When editing, a slug that was not sent stays as it is
+        if ($this->has('slug') && empty($this->slug) && $this->title) {
             $this->merge([
                 'slug' => \Illuminate\Support\Str::slug($this->title),
             ]);

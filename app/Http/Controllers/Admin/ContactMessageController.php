@@ -2,145 +2,95 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Admin\Concerns\RespondsToCrud;
 use App\Http\Controllers\Controller;
 use App\Models\ContactMessage;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class ContactMessageController extends Controller
 {
-    /**
-     * Create a new controller instance.
-     */
+    use RespondsToCrud;
 
-
-    /**
-     * Display a listing of contact messages.
-     */
-    public function index(Request $request): View
+    public function index(Request $request): View|JsonResponse
     {
-        $query = ContactMessage::query();
+        $counts = ContactMessage::selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
 
-        // Filter by status
-        if ($request->has('status') && $request->status) {
-            $query->where('status', $request->status);
-        }
-
-        // Search functionality
-        if ($request->has('search') && $request->search) {
-            $query->where(function ($q) use ($request) {
-                $q->where('name', 'like', '%' . $request->search . '%')
-                  ->orWhere('email', 'like', '%' . $request->search . '%')
-                  ->orWhere('subject', 'like', '%' . $request->search . '%')
-                  ->orWhere('message', 'like', '%' . $request->search . '%');
-            });
-        }
-
-        $messages = $query->latest()->paginate(15);
-
-        // Status counts for quick filters
-        $statusCounts = [
-            'all' => ContactMessage::count(),
-            'unread' => ContactMessage::unread()->count(),
-            'read' => ContactMessage::read()->count(),
-            'replied' => ContactMessage::replied()->count(),
-            'spam' => ContactMessage::spam()->count(),
+        $data = [
+            'counts' => $counts->all() + ['' => $counts->sum(), 'unread' => 0],
+            'messages' => ContactMessage::query()
+                ->when($request->input('search'), fn ($query, $search) => $query->where(fn ($q) => $q
+                ->where('name', 'like', "%{$search}%")
+                ->orWhere('email', 'like', "%{$search}%")
+                ->orWhere('subject', 'like', "%{$search}%")
+                ->orWhere('message', 'like', "%{$search}%")))
+                ->when($request->input('status'), fn ($query, $status) => $query->where('status', $status))
+                ->latest()->paginate(15)->withQueryString(),
         ];
 
-        return view('admin.contact.index', compact('messages', 'statusCounts'));
+        return $request->ajax()
+            ? $this->fragment('admin.contact._list', $data)
+            : view('admin.contact.index', $data);
     }
 
-    /**
-     * Display the specified contact message.
-     */
-    public function show(ContactMessage $contactMessage): View
+    public function show(Request $request, ContactMessage $contactMessage): JsonResponse|RedirectResponse
     {
-        // Mark as read if unread
-        if ($contactMessage->isUnread()) {
+        if (! $request->ajax()) {
+            return $this->openOnIndex('admin.contact.index', 'show:' . $contactMessage->id);
+        }
+
+        if ($wasUnread = $contactMessage->isUnread()) {
             $contactMessage->markAsRead();
         }
 
-        return view('admin.contact.show', compact('contactMessage'));
+        return $this->fragment('admin.contact._panel', compact('contactMessage', 'wasUnread'), $contactMessage->subject ?: 'No subject');
     }
 
-    /**
-     * Update the status of the specified message.
-     */
-    public function updateStatus(Request $request, ContactMessage $contactMessage): RedirectResponse
+    public function updateStatus(Request $request, ContactMessage $contactMessage): JsonResponse|RedirectResponse
     {
-        $request->validate([
-            'status' => 'required|in:unread,read,replied,spam'
-        ]);
+        $contactMessage->update($request->validate(['status' => 'required|in:unread,read,replied,spam']));
 
-        $contactMessage->update(['status' => $request->status]);
-
-        $statusMessages = [
-            'unread' => 'Message marked as unread.',
-            'read' => 'Message marked as read.',
-            'replied' => 'Message marked as replied.',
-            'spam' => 'Message marked as spam.',
-        ];
-
-        return redirect()->back()
-            ->with('success', $statusMessages[$request->status]);
+        return $this->outcome($request, 'admin.contact.index', "Message marked as {$contactMessage->status}.");
     }
 
-    /**
-     * Remove the specified contact message.
-     */
-    public function destroy(ContactMessage $contactMessage): RedirectResponse
+    public function destroy(Request $request, ContactMessage $contactMessage): JsonResponse|RedirectResponse
     {
         $contactMessage->delete();
 
-        return redirect()->route('admin.contact.index')
-            ->with('success', 'Message deleted successfully.');
+        return $this->outcome($request, 'admin.contact.index', 'Message deleted successfully.');
     }
 
-    /**
-     * Bulk update status for multiple messages.
-     */
-    public function bulkUpdateStatus(Request $request): RedirectResponse
+    public function bulkUpdateStatus(Request $request): JsonResponse|RedirectResponse
     {
-        $request->validate([
-            'message_ids' => 'required|array',
-            'message_ids.*' => 'exists:contact_messages,id',
-            'status' => 'required|in:unread,read,replied,spam'
+        $data = $request->validate([
+            'message_ids' => ['required', 'array'],
+            'message_ids.*' => ['exists:contact_messages,id'],
+            'status' => ['required', 'in:unread,read,replied,spam'],
         ]);
 
-        ContactMessage::whereIn('id', $request->message_ids)
-            ->update(['status' => $request->status]);
+        $count = ContactMessage::whereIn('id', $data['message_ids'])->update(['status' => $data['status']]);
 
-        $count = count($request->message_ids);
-        return redirect()->back()
-            ->with('success', "{$count} messages updated successfully.");
+        return $this->outcome($request, 'admin.contact.index', "{$count} message(s) updated successfully.");
     }
 
-    /**
-     * Mark every unread message as read.
-     */
-    public function markAllRead(): RedirectResponse
+    public function markAllRead(Request $request): JsonResponse|RedirectResponse
     {
         $count = ContactMessage::unread()->update(['status' => 'read']);
 
-        return redirect()->route('admin.contact.index')
-            ->with('success', "{$count} messages marked as read.");
+        return $this->outcome($request, 'admin.contact.index', "{$count} message(s) marked as read.");
     }
 
-    /**
-     * Bulk delete multiple messages.
-     */
-    public function bulkDelete(Request $request): RedirectResponse
+    public function bulkDelete(Request $request): JsonResponse|RedirectResponse
     {
-        $request->validate([
-            'message_ids' => 'required|array',
-            'message_ids.*' => 'exists:contact_messages,id'
+        $data = $request->validate([
+            'message_ids' => ['required', 'array'],
+            'message_ids.*' => ['exists:contact_messages,id'],
         ]);
 
-        ContactMessage::whereIn('id', $request->message_ids)->delete();
+        $count = ContactMessage::whereIn('id', $data['message_ids'])->delete();
 
-        $count = count($request->message_ids);
-        return redirect()->back()
-            ->with('success', "{$count} messages deleted successfully.");
+        return $this->outcome($request, 'admin.contact.index', "{$count} message(s) deleted successfully.");
     }
 }

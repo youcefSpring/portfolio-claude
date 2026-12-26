@@ -2,155 +2,110 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Admin\Concerns\RespondsToCrud;
+use App\Http\Controllers\Admin\Concerns\StoresPublicFiles;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StorePublicationRequest;
 use App\Http\Requests\Admin\UpdatePublicationRequest;
 use App\Models\Publication;
 use App\Models\Tag;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\View\View;
-use Illuminate\Support\Facades\Storage;
 
 class PublicationController extends Controller
 {
+    use RespondsToCrud, StoresPublicFiles;
 
-
-    public function index(Request $request): View
+    public function index(Request $request): View|JsonResponse
     {
-        $query = Publication::with(['user', 'tags']);
+        $data = ['publications' => Publication::query()
+            ->when($request->input('search'), fn ($query, $search) => $query->where(fn ($q) => $q
+                ->where('title', 'like', "%{$search}%")
+                ->orWhere('authors', 'like', "%{$search}%")
+                ->orWhere('journal', 'like', "%{$search}%")))
+            ->when($request->input('type'), fn ($query, $type) => $query->where('type', $type))
+            ->when($request->input('status'), fn ($query, $status) => $query->where('status', $status))
+            ->orderByDesc('year')->orderByDesc('id')->paginate(15)->withQueryString()];
 
-        if ($request->has('search') && $request->search) {
-            $query->where('title', 'like', '%' . $request->search . '%')
-                  ->orWhere('description', 'like', '%' . $request->search . '%')
-                  ->orWhere('journal', 'like', '%' . $request->search . '%');
-        }
-
-        if ($request->has('type') && $request->type) {
-            $query->where('type', $request->type);
-        }
-
-        if ($request->has('status') && $request->status) {
-            $query->where('status', $request->status);
-        }
-
-        $publications = $query->orderBy('year', 'desc')->latest()->paginate(10);
-
-        $tags = Tag::orderBy('name')->get();
-
-        return view('admin.publications.index', compact('publications', 'tags'));
+        return $request->ajax()
+            ? $this->fragment('admin.publications._list', $data)
+            : view('admin.publications.index', $data);
     }
 
-    public function create(): View
+    public function create(Request $request): JsonResponse|RedirectResponse
     {
-        $tags = Tag::orderBy('name')->get();
-        return view('admin.publications.create', compact('tags'));
+        return $request->ajax()
+            ? $this->fragment('admin.publications._form', ['publication' => new Publication] + $this->formOptions(), 'Add publication')
+            : $this->openOnIndex('admin.publications.index', 'create');
     }
 
-    public function store(StorePublicationRequest $request): RedirectResponse
+    public function show(Request $request, Publication $publication): JsonResponse|RedirectResponse
     {
-        $data = $request->validated();
-        $data['user_id'] = auth()->id();
-
-        // Map form field names to database field names
-        if (isset($data['journal_name'])) {
-            $data['journal'] = $data['journal_name'];
-            unset($data['journal_name']);
-        }
-
-        if ($request->hasFile('publication_file')) {
-            $data['publication_file_path'] = $this->storeFile($request->file('publication_file'));
-        }
-
-        $publication = Publication::create($data);
-
-        if ($request->has('tags') && $request->tags) {
-            $publication->tags()->attach($request->tags);
-        }
-
-        return redirect()->route('admin.publications.index')
-            ->with('success', 'Publication created successfully.');
+        return $request->ajax()
+            ? $this->fragment('admin.publications._panel', ['publication' => $publication->load('tags')], $publication->title)
+            : $this->openOnIndex('admin.publications.index', 'show:' . $publication->getRouteKey());
     }
 
-    public function show(Publication $publication): View
+    public function edit(Request $request, Publication $publication): JsonResponse|RedirectResponse
     {
-        $publication->load(['user', 'tags']);
-        return view('admin.publications.show', compact('publication'));
+        return $request->ajax()
+            ? $this->fragment('admin.publications._form', ['publication' => $publication] + $this->formOptions(), 'Edit publication')
+            : $this->openOnIndex('admin.publications.index', 'edit:' . $publication->getRouteKey());
     }
 
-    public function edit(Publication $publication): View
+    public function store(StorePublicationRequest $request): JsonResponse|RedirectResponse
     {
-        //$this->authorize('update', $publication);
+        $publication = Publication::create($this->attributes($request) + ['user_id' => $request->user()->id]);
+        $publication->tags()->sync($request->input('tags') ?: []);
 
-        $tags = Tag::orderBy('name')->get();
-        $publication->load('tags');
-
-        return view('admin.publications.edit', compact('publication', 'tags'));
+        return $this->outcome($request, 'admin.publications.index', 'Publication created successfully.');
     }
 
-    public function update(UpdatePublicationRequest $request, Publication $publication): RedirectResponse
+    public function update(UpdatePublicationRequest $request, Publication $publication): JsonResponse|RedirectResponse
     {
-        $data = $request->validated();
-
-        // Map form field names to database field names
-        if (isset($data['journal_name'])) {
-            $data['journal'] = $data['journal_name'];
-            unset($data['journal_name']);
-        }
-
-        if ($request->hasFile('publication_file')) {
-            $this->deleteFile($publication->publication_file_path);
-            $data['publication_file_path'] = $this->storeFile($request->file('publication_file'));
-        }
-
-        $publication->update($data);
+        $publication->update($this->attributes($request, $publication));
 
         if ($request->has('tags')) {
-            $publication->tags()->sync($request->tags ?: []);
+            $publication->tags()->sync($request->input('tags') ?: []);
         }
 
-        return redirect()->route('admin.publications.index')
-            ->with('success', 'Publication updated successfully.');
+        return $this->outcome($request, 'admin.publications.index', 'Publication updated successfully.');
     }
 
-    public function destroy(Publication $publication): RedirectResponse
+    public function destroy(Request $request, Publication $publication): JsonResponse|RedirectResponse
     {
-        //$this->authorize('delete', $publication);
-
-        $this->deleteFile($publication->publication_file_path);
-
+        $this->deletePublicFile($publication->publication_file_path);
         $publication->tags()->detach();
         $publication->delete();
 
-        return redirect()->route('admin.publications.index')
-            ->with('success', 'Publication deleted successfully.');
+        return $this->outcome($request, 'admin.publications.index', 'Publication deleted successfully.');
     }
 
-    /**
-     * Store a publication PDF under public/documents/publications so it is
-     * directly downloadable, and return its relative path.
-     */
-    private function storeFile(\Illuminate\Http\UploadedFile $file): string
+    private function formOptions(): array
     {
-        $filename = uniqid() . '.' . $file->getClientOriginalExtension();
-        $file->move(public_path('documents/publications'), $filename);
-
-        return 'documents/publications/' . $filename;
+        return ['tags' => Tag::orderBy('name')->get()];
     }
 
-    /**
-     * Delete a publication PDF, whichever location it was uploaded to.
-     */
-    private function deleteFile(?string $path): void
+    private function attributes(StorePublicationRequest|UpdatePublicationRequest $request, ?Publication $publication = null): array
     {
-        if (! $path) {
-            return;
+        $data = Arr::except($request->validated(), ['tags', 'journal_name', 'publication_file']);
+
+        // The form calls this column "journal_name"
+        if ($request->has('journal_name')) {
+            $data['journal'] = $request->validated('journal_name');
         }
 
-        if (file_exists(public_path($path))) {
-            @unlink(public_path($path));
+        if ($request->hasFile('publication_file')) {
+            $this->deletePublicFile($publication?->publication_file_path);
+            $data['publication_file_path'] = $this->storePublicFile($request->file('publication_file'), 'documents/publications');
+        } elseif ($request->boolean('remove_file')) {
+            $this->deletePublicFile($publication?->publication_file_path);
+            $data['publication_file_path'] = null;
         }
 
-        Storage::disk('local')->delete($path);
+        return $data;
     }
 }

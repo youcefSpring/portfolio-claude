@@ -8,11 +8,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphToMany;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use League\CommonMark\CommonMarkConverter;
 use League\CommonMark\Environment\Environment;
+use League\CommonMark\Extension\Autolink\AutolinkExtension;
 use League\CommonMark\Extension\CommonMark\CommonMarkCoreExtension;
-use League\CommonMark\Extension\GithubFlavoredMarkdownExtension;
+use League\CommonMark\Extension\Strikethrough\StrikethroughExtension;
 use League\CommonMark\Extension\Table\TableExtension;
+use League\CommonMark\Extension\TaskList\TaskListExtension;
+use League\CommonMark\MarkdownConverter;
 
 class BlogPost extends Model
 {
@@ -75,7 +77,8 @@ class BlogPost extends Model
         });
 
         static::updating(function ($blogPost) {
-            if ($blogPost->isDirty('title')) {
+            // A new title must not break links already shared, so only fill a missing slug
+            if (empty($blogPost->slug)) {
                 $blogPost->slug = Str::slug($blogPost->title);
             }
         });
@@ -136,9 +139,12 @@ class BlogPost extends Model
     /**
      * Get excerpt from content.
      */
-    public function getExcerptAttribute($length = 150): string
+    public function getExcerptAttribute(): string
     {
-        return Str::limit(strip_tags($this->content), $length);
+        // Readable text without HTML or Markdown marks
+        $text = preg_replace(['/^\s*(#{1,6}|[-*>])\s+/m', '/!?\[([^\]]*)\]\([^)]*\)/', '/[*`]+/'], ['', '$1', ''], strip_tags($this->content));
+
+        return Str::limit(Str::squish($text), 150);
     }
 
     /**
@@ -174,20 +180,15 @@ class BlogPost extends Model
             return '';
         }
 
-        // Create a new environment with all the CommonMark parsers/renderers
-        $environment = new Environment([
-            'html_input' => 'escape',
-            'allow_unsafe_links' => false,
-            'max_nesting_level' => 100,
-        ]);
-
-        // Add the extensions
+        // Only staff write posts, and older ones may contain HTML such as embeds
+        $environment = new Environment(['allow_unsafe_links' => false, 'max_nesting_level' => 100]);
         $environment->addExtension(new CommonMarkCoreExtension());
-        $environment->addExtension(new GithubFlavoredMarkdownExtension());
+        $environment->addExtension(new AutolinkExtension());
+        $environment->addExtension(new StrikethroughExtension());
         $environment->addExtension(new TableExtension());
+        $environment->addExtension(new TaskListExtension());
 
-        // Create the converter
-        $converter = new CommonMarkConverter([], $environment);
+        $converter = new MarkdownConverter($environment);
 
         return $converter->convert($this->content)->getContent();
     }

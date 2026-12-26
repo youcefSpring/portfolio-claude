@@ -8,6 +8,7 @@ use App\Models\JobApplication;
 use App\Models\JobOffer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class JobOfferController extends Controller
@@ -106,7 +107,9 @@ class JobOfferController extends Controller
         $cvPath = null;
         if ($request->hasFile('cv_file')) {
             $file = $request->file('cv_file');
-            $fileName = time() . '_' . str_replace(' ', '_', $file->getClientOriginalName());
+            // This folder is public, so a guessable name would let strangers open
+            // other people's CVs
+            $fileName = Str::random(40) . '.' . $file->extension();
 
             // Save to public/cvs folder
             $file->move(public_path('cvs'), $fileName);

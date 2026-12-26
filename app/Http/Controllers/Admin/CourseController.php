@@ -2,199 +2,111 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Admin\Concerns\RespondsToCrud;
+use App\Http\Controllers\Admin\Concerns\StoresPublicFiles;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreCourseRequest;
 use App\Http\Requests\Admin\UpdateCourseRequest;
 use App\Models\Course;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\View\View;
-use Illuminate\Support\Facades\Storage;
 
 class CourseController extends Controller
 {
-    /**
-     * Create a new controller instance.
-     */
+    use RespondsToCrud, StoresPublicFiles;
 
-
-    /**
-     * Display a listing of courses.
-     */
-    public function index(Request $request): View
+    public function index(Request $request): View|JsonResponse
     {
-        $query = Course::with('user');
+        $data = ['courses' => Course::query()
+            ->when($request->input('search'), fn ($query, $search) => $query->where(fn ($q) => $q
+                ->where('title', 'like', "%{$search}%")
+                ->orWhere('description', 'like', "%{$search}%")))
+            ->when($request->input('status'), fn ($query, $status) => $query->where('status', $status))
+            ->latest()->paginate(15)->withQueryString()];
 
-        // Search functionality
-        if ($request->has('search') && $request->search) {
-            $query->where('title', 'like', '%' . $request->search . '%')
-                  ->orWhere('description', 'like', '%' . $request->search . '%');
-        }
-
-        // Filter by status
-        if ($request->has('status') && $request->status) {
-            $query->where('status', $request->status);
-        }
-
-        $courses = $query->latest()->paginate(10);
-
-        return view('admin.courses.index', compact('courses'));
+        return $request->ajax()
+            ? $this->fragment('admin.courses._list', $data)
+            : view('admin.courses.index', $data);
     }
 
-    /**
-     * Show the form for creating a new course.
-     */
-    public function create(): View
+    public function create(Request $request): JsonResponse|RedirectResponse
     {
-        return view('admin.courses.create');
+        return $request->ajax()
+            ? $this->fragment('admin.courses._form', ['course' => new Course], 'Add course')
+            : $this->openOnIndex('admin.courses.index', 'create');
     }
 
-    /**
-     * Store a newly created course.
-     */
-    public function store(StoreCourseRequest $request): RedirectResponse
+    public function show(Request $request, Course $course): JsonResponse|RedirectResponse
     {
-        $data = $request->validated();
-        $data['user_id'] = auth()->id();
-
-        // Handle syllabus file upload
-        if ($request->hasFile('syllabus_file')) {
-            $data['syllabus_file_path'] = $request->file('syllabus_file')
-                ->store('documents/syllabi', 'public');
-        }
-
-        // Handle course image upload — stored under public/ like project images,
-        // so it does not depend on the public/storage symlink.
-        if ($request->hasFile('image')) {
-            $data['image'] = $this->storeImage($request->file('image'));
-        }
-
-        // Map is_active to status if necessary
-        if ($request->has('is_active')) {
-            $data['status'] = $request->is_active ? 'active' : 'archived';
-        }
-
-        $course = Course::create($data);
-
-        return redirect()->route('admin.courses.index')
-            ->with('success', 'Course created successfully.');
+        return $request->ajax()
+            ? $this->fragment('admin.courses._panel', ['course' => $course], $course->title)
+            : $this->openOnIndex('admin.courses.index', 'show:' . $course->getRouteKey());
     }
 
-    /**
-     * Display the specified course.
-     */
-    public function show(Course $course): View
+    public function edit(Request $request, Course $course): JsonResponse|RedirectResponse
     {
-        return view('admin.courses.show', compact('course'));
+        return $request->ajax()
+            ? $this->fragment('admin.courses._form', ['course' => $course], 'Edit course')
+            : $this->openOnIndex('admin.courses.index', 'edit:' . $course->getRouteKey());
     }
 
-    /**
-     * Show the form for editing the specified course.
-     */
-    public function edit(Course $course): View
+    public function store(StoreCourseRequest $request): JsonResponse|RedirectResponse
     {
-        //$this->authorize('update', $course);
+        Course::create($this->attributes($request) + ['user_id' => $request->user()->id]);
 
-        return view('admin.courses.edit', compact('course'));
+        return $this->outcome($request, 'admin.courses.index', 'Course created successfully.');
     }
 
-    /**
-     * Update the specified course.
-     */
-    public function update(UpdateCourseRequest $request, Course $course): RedirectResponse
+    public function update(UpdateCourseRequest $request, Course $course): JsonResponse|RedirectResponse
     {
-        $data = $request->validated();
+        $course->update($this->attributes($request, $course));
 
-        // Handle syllabus file upload
-        if ($request->hasFile('syllabus_file')) {
-            // Delete old file
-            if ($course->syllabus_file_path) {
-                Storage::disk('public')->delete($course->syllabus_file_path);
+        return $this->outcome($request, 'admin.courses.index', 'Course updated successfully.');
+    }
+
+    public function destroy(Request $request, Course $course): JsonResponse|RedirectResponse
+    {
+        $this->deletePublicFile($course->image);
+        $this->deletePublicFile($course->syllabus_file_path);
+        $course->delete();
+
+        return $this->outcome($request, 'admin.courses.index', 'Course deleted successfully.');
+    }
+
+    private function attributes(StoreCourseRequest|UpdateCourseRequest $request, ?Course $course = null): array
+    {
+        $data = Arr::except($request->validated(), ['image', 'syllabus_file']);
+
+        // Columns that cannot be empty keep their current value or default
+        foreach (['status', 'is_active', 'is_featured', 'is_published'] as $column) {
+            if (! isset($data[$column])) {
+                unset($data[$column]);
             }
-
-            $data['syllabus_file_path'] = $request->file('syllabus_file')
-                ->store('documents/syllabi', 'public');
         }
 
-        // Handle syllabus removal
-        if ($request->has('remove_syllabus') && $course->syllabus_file_path) {
-            Storage::disk('public')->delete($course->syllabus_file_path);
-            $data['syllabus_file_path'] = null;
+        if (isset($data['status'])) {
+            $data['is_active'] = $data['status'] === 'active';
         }
 
-        // Handle course image upload
         if ($request->hasFile('image')) {
-            $this->deleteImage($course->image);
-            $data['image'] = $this->storeImage($request->file('image'));
-        }
-
-        // Handle image removal
-        if ($request->boolean('remove_image') && $course->image) {
-            $this->deleteImage($course->image);
+            $this->deletePublicFile($course?->image);
+            $data['image'] = $this->storePublicFile($request->file('image'), 'images/courses');
+        } elseif ($request->boolean('remove_image')) {
+            $this->deletePublicFile($course?->image);
             $data['image'] = null;
         }
 
-        // Map checkboxes and radio buttons that might not be in validated() if they are null
-        $data['is_active'] = $request->has('is_active') ? (bool)$request->is_active : $course->is_active;
-        $data['is_featured'] = $request->has('is_featured');
-        $data['is_published'] = $request->has('is_published');
-
-        // Map is_active to status
-        if ($request->has('is_active')) {
-            $data['status'] = $request->is_active ? 'active' : 'archived';
+        if ($request->hasFile('syllabus_file')) {
+            $this->deletePublicFile($course?->syllabus_file_path);
+            $data['syllabus_file_path'] = $request->file('syllabus_file')->store('documents/syllabi', 'public');
+        } elseif ($request->boolean('remove_syllabus')) {
+            $this->deletePublicFile($course?->syllabus_file_path);
+            $data['syllabus_file_path'] = null;
         }
 
-        $course->update($data);
-
-        return redirect()->route('admin.courses.show', $course)
-            ->with('success', 'Course updated successfully.');
-    }
-
-    /**
-     * Remove the specified course.
-     */
-    public function destroy(Course $course): RedirectResponse
-    {
-        //$this->authorize('delete', $course);
-
-        // Delete syllabus file
-        if ($course->syllabus_file_path) {
-            Storage::disk('public')->delete($course->syllabus_file_path);
-        }
-
-        // Delete image
-        $this->deleteImage($course->image);
-
-        $course->delete();
-
-        return redirect()->route('admin.courses.index')
-            ->with('success', 'Course deleted successfully.');
-    }
-
-    /**
-     * Store a course image under public/images/courses and return its relative path.
-     */
-    private function storeImage(\Illuminate\Http\UploadedFile $image): string
-    {
-        $filename = uniqid() . '.' . $image->getClientOriginalExtension();
-        $image->move(public_path('images/courses'), $filename);
-
-        return 'images/courses/' . $filename;
-    }
-
-    /**
-     * Delete a course image, whichever location it was uploaded to.
-     */
-    private function deleteImage(?string $path): void
-    {
-        if (! $path) {
-            return;
-        }
-
-        if (file_exists(public_path($path))) {
-            @unlink(public_path($path));
-        }
-
-        Storage::disk('public')->delete($path);
+        return $data;
     }
 }

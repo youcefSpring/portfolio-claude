@@ -88,6 +88,11 @@ class JobOffer extends Model
         static::creating(function ($jobOffer) {
             if (empty($jobOffer->slug)) {
                 $jobOffer->slug = Str::slug($jobOffer->title);
+
+                // The same offer may be posted again later
+                while (static::where('slug', $jobOffer->slug)->exists()) {
+                    $jobOffer->slug = Str::slug($jobOffer->title) . '-' . Str::lower(Str::random(5));
+                }
             }
             if (empty($jobOffer->published_at)) {
                 $jobOffer->published_at = now();
@@ -95,7 +100,8 @@ class JobOffer extends Model
         });
 
         static::updating(function ($jobOffer) {
-            if ($jobOffer->isDirty('title')) {
+            // A new title must not break links already shared, so only fill a missing slug
+            if (empty($jobOffer->slug)) {
                 $jobOffer->slug = Str::slug($jobOffer->title);
             }
         });
