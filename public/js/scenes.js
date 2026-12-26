@@ -50,9 +50,81 @@
     const cut = (value, length) => value.length > length ? value.slice(0, Math.max(1, length - 1)) + '…' : value;
     const alpha = (s, value, draw) => { s.ctx.globalAlpha = clamp(value); draw(); s.ctx.globalAlpha = 1; };
 
+    /* ---------- Linux terminal window ---------- */
+
+    const BAR = 28;
+
+    function terminal(s, title) {
+        box(s, 1, 1, s.w - 2, s.h - 2, s.card, s.border, 12);
+        line(s, [[1, BAR], [s.w - 1, BAR]], s.border, 1);
+        ['#ff5f57', '#febc2e', '#28c840'].forEach((colour, i) => dot(s, 18 + i * 17, BAR / 2 + 1, 5, colour));
+        text(s, title || s.user + '@linux: ~', s.w / 2 + 20, BAR / 2 + 1, s.low, 12, 'center');
+    }
+
+    // user@linux:~$ command, typed as far as progress (0 to 1)
+    function prompt(s, t, y, command, progress, busy) {
+        let x = 16;
+        x += text(s, s.user + '@linux', x, y, s.accent, 12, 'left', 700);
+        x += text(s, ':~$ ', x, y, s.mid, 12);
+        x += text(s, command.slice(0, Math.floor(clamp(progress) * command.length)), x, y, s.hi, 12);
+        if (!busy && (progress < 1 || Math.floor(t * 2) % 2)) { s.ctx.fillStyle = s.accent; s.ctx.fillRect(x + 2, y - 7, 7, 14); }
+    }
+
+    // Runs a drawing inside a terminal, as the output of a command
+    const command = (value, still, draw) => ({
+        still,
+        draw(s, t) {
+            terminal(s);
+            prompt(s, t, BAR + 20, value, calm ? 1 : s.age / 1.2, s.age > 1.6);
+            if (!calm && s.age < 1.4) return;
+            const top = BAR + 38, inner = Object.assign(Object.create(s), { w: s.w - 32, h: s.h - top - 10 });
+            s.ctx.save();
+            s.ctx.translate(16, top);
+            s.ctx.beginPath();
+            s.ctx.rect(-15, -4, s.w - 2, inner.h + 12);
+            s.ctx.clip();
+            draw(inner, calm ? t : t - 1.4);
+            s.ctx.restore();
+        },
+    });
+
     /* ---------- Scenes. still = the moment shown with reduced motion ---------- */
 
     const scenes = {
+
+        // Linux: who I am, asked from the shell. words = "$ command" or its output
+        shell: {
+            still: 60,
+            draw(s, t) {
+                const columns = Math.floor((s.w - 32) / 7.3), rows = [];
+                let at = .5;
+                s.words.forEach(value => {
+                    if (value.startsWith('$ ')) {
+                        rows.push({ command: value.slice(2), at });
+                        at += value.length * .07 + .35;
+                    } else {
+                        let row = '';
+                        value.split(/(?<= )(?=\S)/).forEach(word => {
+                            if ((row + word).trimEnd().length > columns && row) { rows.push({ output: row.trimEnd(), at }); row = ''; }
+                            row += word;
+                        });
+                        rows.push({ output: row.trimEnd(), at });
+                        at += .9;
+                    }
+                });
+                const time = calm ? 1e6 : t % (at + 7), fit = Math.floor((s.h - BAR - 16) / 21);
+                const seen = rows.filter(row => time >= row.at);
+                if (time >= at) seen.push({ command: '', at });
+
+                terminal(s);
+                seen.slice(-fit).forEach((row, i) => {
+                    const y = BAR + 20 + i * 21;
+                    if (row.output) text(s, cut(row.output, columns), 16, y, s.hi, 12);
+                    else prompt(s, t, y, row.command, row.command ? (time - row.at) / (row.command.length * .07) : 1, row !== seen[seen.length - 1]);
+                });
+                if (!seen.length) prompt(s, t, BAR + 20, '', 1);
+            },
+        },
 
         // AI: signals pass forward through a network, from what I know to what I do
         neural: {
@@ -85,46 +157,39 @@
         },
 
         // Laravel: a request visits each layer, and the response comes back
-        lifecycle: {
-            still: 2.4,
-            draw(s, t) {
-                const stops = s.w < 430 ? ['Route', 'Controller', 'Model', 'View'] : ['Route', 'Middleware', 'Controller', 'Model', 'View'];
-                const n = stops.length, gap = 12, width = (s.w - 4 - gap * (n - 1)) / n, y = s.h * .42, height = 42;
-                const centre = i => 2 + i * (width + gap) + width / 2;
-                const cycle = t % 7.5, position = cycle / 1.05 - .4, active = Math.round(position), back = clamp((cycle - 5.4) / 1.4);
+        lifecycle: command('curl localhost/projects', 2.4, (s, t) => {
+            const stops = s.w < 430 ? ['Route', 'Controller', 'Model', 'View'] : ['Route', 'Middleware', 'Controller', 'Model', 'View'];
+            const n = stops.length, gap = 12, width = (s.w - 4 - gap * (n - 1)) / n, y = s.h * .3, height = 42;
+            const centre = i => 2 + i * (width + gap) + width / 2;
+            const cycle = t % 7.5, position = cycle / 1.05 - .4, active = Math.round(position), back = clamp((cycle - 5.4) / 1.4);
 
-                line(s, [[centre(0), y], [centre(n - 1), y]], s.border, 2);
-                stops.forEach((name, i) => {
-                    const on = i === active && back === 0, done = position > i;
-                    box(s, centre(i) - width / 2, y - height / 2 - (on ? 4 : 0), width, height, s.card, on || done ? s.accent : s.border);
-                    text(s, name, centre(i), y - (on ? 4 : 0), on ? s.accent : done ? s.hi : s.mid, s.w < 430 ? 11 : 12, 'center', 600);
-                });
-                if (position < n - 1) dot(s, centre(0) + (centre(n - 1) - centre(0)) * clamp(position / (n - 1)), y + height / 2 + 9, 4.5, s.accent);
+            line(s, [[centre(0), y], [centre(n - 1), y]], s.border, 2);
+            stops.forEach((name, i) => {
+                const on = i === active && back === 0, done = position > i;
+                box(s, centre(i) - width / 2, y - height / 2 - (on ? 4 : 0), width, height, s.card, on || done ? s.accent : s.border);
+                text(s, name, centre(i), y - (on ? 4 : 0), on ? s.accent : done ? s.hi : s.mid, s.w < 430 ? 11 : 12, 'center', 600);
+            });
+            if (position < n - 1) dot(s, centre(0) + (centre(n - 1) - centre(0)) * clamp(position / (n - 1)), y + height / 2 + 9, 4.5, s.accent);
 
-                const curve = p => [centre(n - 1) + (centre(0) - centre(n - 1)) * p, y + height / 2 + 9 + Math.sin(p * Math.PI) * s.h * .24];
-                line(s, Array.from({ length: 31 }, (_, i) => curve(i / 30)), s.border, 1.5);
-                if (back > 0 && back < 1) dot(s, ...curve(ease(back)), 4.5, s.accent);
-                text(s, 'GET /projects', 2, 14, s.low, 12);
-                if (back === 1) text(s, '200 OK', s.w - 2, 14, s.accent, 12, 'right', 700);
-            },
-        },
+            const curve = p => [centre(n - 1) + (centre(0) - centre(n - 1)) * p, y + height / 2 + 9 + Math.sin(p * Math.PI) * s.h * .22];
+            line(s, Array.from({ length: 31 }, (_, i) => curve(i / 30)), s.border, 1.5);
+            if (back > 0 && back < 1) dot(s, ...curve(ease(back)), 4.5, s.accent);
+            if (back === 1) text(s, 'HTTP/1.1 200 OK', 2, s.h - 6, s.accent, 12, 'left', 700);
+        }),
 
         // Laravel: the career runs as migrations. words = "2024_08_php_developer"
         migrate: {
             still: 60,
             draw(s, t) {
-                const jobs = s.words, command = 'php artisan migrate', typing = 1.3, each = .85;
+                const jobs = s.words, typing = 1.3, each = .85;
                 const time = Math.min(t, calm ? 1e9 : t % (typing + jobs.length * each + 4));
-                const rows = Math.floor((s.h - 44) / 23), shown = jobs.slice(-rows), columns = Math.floor((s.w - 32) / 7.3);
+                const rows = Math.floor((s.h - BAR - 40) / 23), shown = jobs.slice(-rows), columns = Math.floor((s.w - 32) / 7.3);
 
-                box(s, 1, 1, s.w - 2, s.h - 2, s.card, s.border, 12);
-                const prompt = text(s, '$ ', 16, 24, s.accent, 12, 'left', 700);
-                const typed = command.slice(0, Math.floor(clamp(time / typing) * command.length));
-                const end = text(s, typed, 16 + prompt, 24, s.hi, 12);
-                if (time < typing || Math.floor(t * 2) % 2) { s.ctx.fillStyle = s.accent; s.ctx.fillRect(18 + prompt + end, 17, 7, 14); }
+                terminal(s);
+                prompt(s, t, BAR + 20, 'php artisan migrate', time / typing);
 
                 shown.forEach((job, i) => {
-                    const progress = (time - typing - i * each) / each, y = 50 + i * 23;
+                    const progress = (time - typing - i * each) / each, y = BAR + 46 + i * 23;
                     if (progress <= 0) return;
                     const name = cut(job, columns - 9), dots = Math.max(2, columns - name.length - 7);
                     const width = text(s, name, 16, y, s.mid, 12);
@@ -157,54 +222,50 @@
                 const time = calm ? 60 : t % (total / speed + 9);
                 let left = time * speed;
 
-                box(s, 1, 1, s.w - 2, s.h - 2, s.card, s.border, 12);
-                const height = Math.min(24, (s.h - 22) / 6);
+                terminal(s, 'vim skills.php');
+                const height = Math.min(26, (s.h - BAR - 22) / 6), top = BAR + 11;
                 lines.forEach((parts, row) => {
                     let x = 18;
                     parts.forEach(([value, colour]) => {
                         if (left <= 0) return;
-                        x += text(s, value.slice(0, Math.ceil(left)), x, 11 + height * (row + .5), colour, 13);
+                        x += text(s, value.slice(0, Math.ceil(left)), x, top + height * (row + .5), colour, 13);
                         left -= value.length;
-                        if (left <= 0) { s.ctx.fillStyle = s.accent; s.ctx.fillRect(x + 1, 4 + height * (row + .5), 7, 14); }
+                        if (left <= 0) { s.ctx.fillStyle = s.accent; s.ctx.fillRect(x + 1, top - 7 + height * (row + .5), 7, 14); }
                     });
                     if (row === 4 && left > 0) {
                         const word = words[Math.floor(Math.max(0, time - total / speed) / .9) % words.length];
-                        text(s, '// ' + cut(word, Math.floor((s.w - x - 40) / 7.8)), x + 14, 11 + height * 4.5, s.low, 13);
+                        text(s, '// ' + cut(word, Math.floor((s.w - x - 40) / 7.8)), x + 14, top + height * 4.5, s.low, 13);
                     }
                 });
             },
         },
 
         // Laravel: job offers wait in a queue for the worker
-        queue: {
-            still: 1,
-            draw(s, t) {
-                const jobs = s.words.length ? s.words : ['Your project'];
-                const width = Math.min(190, s.w * .46), gap = 34, y = s.h * .56, middle = s.w / 2, span = width + gap;
-                const count = Math.ceil(s.w / span) + 2, moved = t * 42;
+        queue: command('php artisan queue:work', 1, (s, t) => {
+            const jobs = s.words.length ? s.words : ['Your project'];
+            const width = Math.min(190, s.w * .46), gap = 34, y = s.h * .42, middle = s.w / 2, span = width + gap;
+            const count = Math.ceil(s.w / span) + 2, moved = t * 42;
 
-                text(s, '$ php artisan queue:work', 2, 16, s.low, 12);
-                line(s, [[0, y + 36], [s.w, y + 36]], s.border, 2);
-                for (let x = -(moved % 22); x < s.w; x += 22) dot(s, x, y + 43, 2, s.border);
+            line(s, [[0, y + 36], [s.w, y + 36]], s.border, 2);
+            for (let x = -(moved % 22); x < s.w; x += 22) dot(s, x, y + 43, 2, s.border);
 
-                for (let i = 0; i < count; i++) {
-                    const x = s.w - ((moved + i * span) % (count * span)) + width / 2;
-                    const lap = Math.floor((moved + i * span) / (count * span));
-                    const job = jobs[(i + lap * count) % jobs.length], near = clamp(1 - Math.abs(x - middle) / (width * .55)), done = x < middle - width * .55;
-                    box(s, x - width / 2, y - 22 - near * 5, width, 46, s.card, near > .15 ? s.accent : s.border);
-                    text(s, cut(job, Math.floor((width - 44) / 7.3)), x - width / 2 + 32, y + 1 - near * 5, near > .15 ? s.hi : s.mid, 12);
-                    const cx = x - width / 2 + 17, cy = y + 1 - near * 5;
-                    if (done) line(s, [[cx - 5, cy], [cx - 1, cy + 4], [cx + 6, cy - 5]], s.accent, 2);
-                    else {
-                        s.ctx.strokeStyle = near > .15 ? s.accent : s.low;
-                        s.ctx.lineWidth = 2;
-                        s.ctx.beginPath();
-                        s.ctx.arc(cx, cy, 5, t * 6, t * 6 + (near > .15 ? 4.4 : TAU));
-                        s.ctx.stroke();
-                    }
+            for (let i = 0; i < count; i++) {
+                const x = s.w - ((moved + i * span) % (count * span)) + width / 2;
+                const lap = Math.floor((moved + i * span) / (count * span));
+                const job = jobs[(i + lap * count) % jobs.length], near = clamp(1 - Math.abs(x - middle) / (width * .55)), done = x < middle - width * .55;
+                box(s, x - width / 2, y - 22 - near * 5, width, 46, s.card, near > .15 ? s.accent : s.border);
+                text(s, cut(job, Math.floor((width - 44) / 7.3)), x - width / 2 + 32, y + 1 - near * 5, near > .15 ? s.hi : s.mid, 12);
+                const cx = x - width / 2 + 17, cy = y + 1 - near * 5;
+                if (done) line(s, [[cx - 5, cy], [cx - 1, cy + 4], [cx + 6, cy - 5]], s.accent, 2);
+                else {
+                    s.ctx.strokeStyle = near > .15 ? s.accent : s.low;
+                    s.ctx.lineWidth = 2;
+                    s.ctx.beginPath();
+                    s.ctx.arc(cx, cy, 5, t * 6, t * 6 + (near > .15 ? 4.4 : TAU));
+                    s.ctx.stroke();
                 }
-            },
-        },
+            }
+        }),
 
         // Teaching: a lesson is written on the board, then wiped
         chalkboard: {
@@ -270,27 +331,24 @@
         },
 
         // AI and teaching: learning is going down the error curve, step by step
-        descent: {
-            still: 7,
-            draw(s, t) {
-                const time = calm ? 7 : t % 9, left = 34, right = s.w - 12, base = s.h - 26;
-                const loss = x => .72 * x * x + .1 * Math.sin(x * 7) + .1;
-                const at = x => [left + (right - left) * (x + 1.15) / 2.3, base - loss(x) * (base - 38) / 1.15];
-                const ball = moment => -1.02 * Math.exp(-moment * .5) * Math.cos(moment * 1.9) - .2 * (1 - Math.exp(-moment));
+        descent: command('./learn --every-day', 7, (s, t) => {
+            const time = calm ? 7 : t % 9, left = 34, right = s.w - 12, base = s.h - 26;
+            const loss = x => .72 * x * x + .1 * Math.sin(x * 7) + .1;
+            const at = x => [left + (right - left) * (x + 1.15) / 2.3, base - loss(x) * (base - 38) / 1.15];
+            const ball = moment => -1.02 * Math.exp(-moment * .5) * Math.cos(moment * 1.9) - .2 * (1 - Math.exp(-moment));
 
-                line(s, [[left, 12], [left, base], [right, base]], s.border, 1.5);
-                line(s, Array.from({ length: 81 }, (_, i) => at(-1.15 + i * 2.3 / 80)), s.low, 2);
-                for (let i = 1; i < 26; i++) {
-                    const past = time - i * .07;
-                    if (past > 0) { const [x, y] = at(ball(past)); alpha(s, .45 * (1 - i / 26), () => dot(s, x, y - 8, 5, s.accent)); }
-                }
-                const [x, y] = at(ball(time));
-                dot(s, x, y - 8, 8, s.accent);
-                text(s, 'error', left + 8, 16, s.low, 12);
-                text(s, 'lesson ' + (1 + Math.floor(Math.min(time, 7) * 3)), right, 16, s.mid, 12, 'right', 600);
-                if (time > 6.4) text(s, 'learned', x, base + 14, s.accent, 12, 'center', 700);
-            },
-        },
+            line(s, [[left, 12], [left, base], [right, base]], s.border, 1.5);
+            line(s, Array.from({ length: 81 }, (_, i) => at(-1.15 + i * 2.3 / 80)), s.low, 2);
+            for (let i = 1; i < 26; i++) {
+                const past = time - i * .07;
+                if (past > 0) { const [x, y] = at(ball(past)); alpha(s, .45 * (1 - i / 26), () => dot(s, x, y - 8, 5, s.accent)); }
+            }
+            const [x, y] = at(ball(time));
+            dot(s, x, y - 8, 8, s.accent);
+            text(s, 'error', left + 8, 16, s.low, 12);
+            text(s, 'lesson ' + (1 + Math.floor(Math.min(time, 7) * 3)), right, 16, s.mid, 12, 'right', 600);
+            if (time > 6.4) text(s, 'learned', x, base + 14, s.accent, 12, 'center', 700);
+        }),
 
         // AI: a language model writes a real title, choosing each next word
         nextword: {
@@ -323,43 +381,41 @@
         },
 
         // Laravel: a message is mailed. words[0] = who receives it
-        mail: {
-            still: 1.4,
-            draw(s, t) {
-                const name = (s.words[0] || 'me').toLowerCase(), from = [30, s.h - 34], to = [s.w - 34, s.h * .5];
-                const curve = p => [from[0] + (to[0] - from[0]) * p, from[1] + (to[1] - from[1]) * p - Math.sin(p * Math.PI) * s.h * .3];
-                const x = 2 + text(s, 'Mail::to', 2, 14, s.hi, 12);
-                const y = x + text(s, "('" + name + "')", x, 14, s.accent, 12);
-                text(s, '->send($message);', y, 14, s.mid, 12);
+        mail: command('php artisan tinker', 1.4, (s, t) => {
+            const name = (s.words[0] || 'me').toLowerCase(), from = [30, s.h - 34], to = [s.w - 34, s.h * .5];
+            const curve = p => [from[0] + (to[0] - from[0]) * p, from[1] + (to[1] - from[1]) * p - Math.sin(p * Math.PI) * s.h * .3];
+            const start = text(s, '> ', 0, 8, s.accent, 12, 'left', 700);
+            const x = start + text(s, 'Mail::to', start, 8, s.hi, 12);
+            const y = x + text(s, "('" + name + "')", x, 8, s.accent, 12);
+            text(s, '->send($message);', y, 8, s.mid, 12);
 
-                s.ctx.setLineDash([3, 7]);
-                line(s, Array.from({ length: 41 }, (_, i) => curve(i / 40)), s.low, 1.5);
-                s.ctx.setLineDash([]);
-                dot(s, ...from, 6, s.accent);
-                text(s, 'you', from[0], from[1] + 20, s.mid, 12, 'center');
+            s.ctx.setLineDash([3, 7]);
+            line(s, Array.from({ length: 41 }, (_, i) => curve(i / 40)), s.low, 1.5);
+            s.ctx.setLineDash([]);
+            dot(s, ...from, 6, s.accent);
+            text(s, 'you', from[0], from[1] + 20, s.mid, 12, 'center');
 
-                const sinceSent = s.sentAt === undefined ? 99 : t - s.sentAt, flight = sinceSent < 2 ? sinceSent / 1.3 : (t % 3.4) / 2.4;
-                const arrival = clamp(1 - Math.abs(flight - 1.12) * 5), lift = arrival * 5;
-                box(s, to[0] - 24, to[1] - 14 - lift, 48, 34, s.card, s.accent, 6);
-                line(s, [[to[0] - 22, to[1] + 4 - lift], [to[0] - 9, to[1] + 4 - lift], [to[0] - 5, to[1] + 10 - lift], [to[0] + 5, to[1] + 10 - lift], [to[0] + 9, to[1] + 4 - lift], [to[0] + 22, to[1] + 4 - lift]], s.accent, 1.5);
-                text(s, 'inbox', to[0], to[1] + 34, s.mid, 12, 'center');
+            const sinceSent = s.sentAt === undefined ? 99 : s.age - s.sentAt, flight = sinceSent < 2 ? sinceSent / 1.3 : (t % 3.4) / 2.4;
+            const arrival = clamp(1 - Math.abs(flight - 1.12) * 5), lift = arrival * 5;
+            box(s, to[0] - 24, to[1] - 14 - lift, 48, 34, s.card, s.accent, 6);
+            line(s, [[to[0] - 22, to[1] + 4 - lift], [to[0] - 9, to[1] + 4 - lift], [to[0] - 5, to[1] + 10 - lift], [to[0] + 5, to[1] + 10 - lift], [to[0] + 9, to[1] + 4 - lift], [to[0] + 22, to[1] + 4 - lift]], s.accent, 1.5);
+            text(s, 'inbox', to[0], to[1] + 34, s.mid, 12, 'center');
 
-                if (flight < 1) {
-                    const p = ease(flight), [ex, ey] = curve(p), [nx, ny] = curve(Math.min(1, p + .02)), size = sinceSent < 2 ? 1.5 : 1;
-                    s.ctx.save();
-                    s.ctx.translate(ex, ey);
-                    s.ctx.rotate(Math.atan2(ny - ey, nx - ex) * .6);
-                    s.ctx.scale(size, size);
-                    box(s, -13, -9, 26, 18, s.accent, null, 3);
-                    line(s, [[-11, -7], [0, 2], [11, -7]], s.on, 1.6);
-                    s.ctx.restore();
-                }
-                if (sinceSent > 1.3 && sinceSent < 3) {
-                    const ring = (sinceSent - 1.3) / 1.7;
-                    alpha(s, 1 - ring, () => { s.ctx.strokeStyle = s.accent; s.ctx.lineWidth = 2; s.ctx.beginPath(); s.ctx.arc(to[0], to[1], 20 + ring * 60, 0, TAU); s.ctx.stroke(); });
-                }
-            },
-        },
+            if (flight < 1) {
+                const p = ease(flight), [ex, ey] = curve(p), [nx, ny] = curve(Math.min(1, p + .02)), size = sinceSent < 2 ? 1.5 : 1;
+                s.ctx.save();
+                s.ctx.translate(ex, ey);
+                s.ctx.rotate(Math.atan2(ny - ey, nx - ex) * .6);
+                s.ctx.scale(size, size);
+                box(s, -13, -9, 26, 18, s.accent, null, 3);
+                line(s, [[-11, -7], [0, 2], [11, -7]], s.on, 1.6);
+                s.ctx.restore();
+            }
+            if (sinceSent > 1.3 && sinceSent < 3) {
+                const ring = (sinceSent - 1.3) / 1.7;
+                alpha(s, 1 - ring, () => { s.ctx.strokeStyle = s.accent; s.ctx.lineWidth = 2; s.ctx.beginPath(); s.ctx.arc(to[0], to[1], 20 + ring * 60, 0, TAU); s.ctx.stroke(); });
+            }
+        }),
     };
 
     /* ---------- Running them ---------- */
@@ -367,12 +423,13 @@
     function play(canvas) {
         const scene = scenes[canvas.dataset.scene];
         if (!scene) return;
-        const s = { ctx: canvas.getContext('2d'), words: JSON.parse(canvas.dataset.words) };
+        const s = { ctx: canvas.getContext('2d'), words: JSON.parse(canvas.dataset.words), user: document.body.dataset.user || 'me', age: 0 };
         let frame = 0, visible = false, time = 0, last = 0;
 
         const draw = () => {
             if (!s.w) return;
             s.ctx.clearRect(0, 0, s.w, s.h);
+            s.age = time;
             scene.draw(s, calm ? scene.still : time);
         };
 

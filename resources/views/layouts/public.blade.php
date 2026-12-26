@@ -29,7 +29,7 @@
     <link rel="stylesheet" href="{{ asset('css/app.css') }}?v={{ filemtime(public_path('css/app.css')) }}">
 </head>
 
-<body class="antialiased">
+<body class="antialiased" data-user="{{ Str::slug(Str::afterLast($brand, ' ')) }}">
     <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:px-4 focus:py-2 rounded-lg btn-solid">Skip to content</a>
 
     @include('partials.public-nav')

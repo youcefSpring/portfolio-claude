@@ -34,6 +34,8 @@
         </div>
     @endif
 
+    <x-public.shell :owner="$teacher" />
+
     @if($teacher->specializations)
         <div>
             <div class="grid md:grid-cols-2 items-center gap-6 mb-6">

@@ -73,8 +73,13 @@
 <section aria-label="About" class="section-line bg-alt py-20 lg:py-24">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         @if($teacher?->bio)
-            <p data-reveal class="t-hi text-xl md:text-2xl leading-relaxed max-w-4xl">{{ $teacher->bio }}</p>
-            <a href="{{ route('about') }}" class="inline-block mt-6 font-semibold accent hover:underline">More about me</a>
+            <div class="grid lg:grid-cols-2 items-center gap-10 lg:gap-12">
+                <div data-reveal>
+                    <p class="t-hi text-xl leading-relaxed">{{ $teacher->bio }}</p>
+                    <a href="{{ route('about') }}" class="inline-block mt-6 font-semibold accent hover:underline">More about me</a>
+                </div>
+                <x-public.shell :owner="$teacher" />
+            </div>
         @endif
 
         <div class="mt-14 grid lg:grid-cols-2 items-center gap-10">
