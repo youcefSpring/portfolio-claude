@@ -178,6 +178,9 @@ html.light { --scene-line: rgba(12, 32, 38, .2); }
 .scene { display: block; width: 100%; height: 9.5rem; }
 @media (min-width: 1024px) { .scene { height: 11.5rem; } }
 /* Terminal windows need room for their title bar and prompt */
-.scene:is([data-scene=migrate], [data-scene=code], [data-scene=queue], [data-scene=lifecycle], [data-scene=descent], [data-scene=mail]) { height: 12.5rem; }
-@media (min-width: 1024px) { .scene:is([data-scene=migrate], [data-scene=code], [data-scene=queue], [data-scene=lifecycle], [data-scene=descent], [data-scene=mail]) { height: 13.5rem; } }
+.scene:is([data-scene=migrate], [data-scene=code], [data-scene=queue], [data-scene=descent], [data-scene=mail]) { height: 12.5rem; }
+@media (min-width: 1024px) { .scene:is([data-scene=migrate], [data-scene=code], [data-scene=queue], [data-scene=descent], [data-scene=mail]) { height: 13.5rem; } }
 .scene[data-scene=shell] { height: 19rem; }
+/* Small, so the projects themselves come first */
+.scene[data-scene=lifecycle] { height: 9.25rem; max-width: 28rem; }
+@media (min-width: 1024px) { .scene[data-scene=lifecycle] { justify-self: end; } }

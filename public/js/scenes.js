@@ -158,8 +158,8 @@
 
         // Laravel: a request visits each layer, and the response comes back
         lifecycle: command('curl localhost/projects', 2.4, (s, t) => {
-            const stops = s.w < 430 ? ['Route', 'Controller', 'Model', 'View'] : ['Route', 'Middleware', 'Controller', 'Model', 'View'];
-            const n = stops.length, gap = 12, width = (s.w - 4 - gap * (n - 1)) / n, y = s.h * .3, height = 42;
+            const stops = s.w < 480 ? ['Route', 'Controller', 'Model', 'View'] : ['Route', 'Middleware', 'Controller', 'Model', 'View'];
+            const n = stops.length, gap = 12, width = (s.w - 4 - gap * (n - 1)) / n, y = 20, height = 30;
             const centre = i => 2 + i * (width + gap) + width / 2;
             const cycle = t % 7.5, position = cycle / 1.05 - .4, active = Math.round(position), back = clamp((cycle - 5.4) / 1.4);
 
@@ -167,14 +167,14 @@
             stops.forEach((name, i) => {
                 const on = i === active && back === 0, done = position > i;
                 box(s, centre(i) - width / 2, y - height / 2 - (on ? 4 : 0), width, height, s.card, on || done ? s.accent : s.border);
-                text(s, name, centre(i), y - (on ? 4 : 0), on ? s.accent : done ? s.hi : s.mid, s.w < 430 ? 11 : 12, 'center', 600);
+                text(s, name, centre(i), y - (on ? 4 : 0), on ? s.accent : done ? s.hi : s.mid, width < 85 ? 10 : 12, 'center', 600);
             });
             if (position < n - 1) dot(s, centre(0) + (centre(n - 1) - centre(0)) * clamp(position / (n - 1)), y + height / 2 + 9, 4.5, s.accent);
 
-            const curve = p => [centre(n - 1) + (centre(0) - centre(n - 1)) * p, y + height / 2 + 9 + Math.sin(p * Math.PI) * s.h * .22];
+            const curve = p => [centre(n - 1) + (centre(0) - centre(n - 1)) * p, y + height / 2 + 9 + Math.sin(p * Math.PI) * 13];
             line(s, Array.from({ length: 31 }, (_, i) => curve(i / 30)), s.border, 1.5);
             if (back > 0 && back < 1) dot(s, ...curve(ease(back)), 4.5, s.accent);
-            if (back === 1) text(s, 'HTTP/1.1 200 OK', 2, s.h - 6, s.accent, 12, 'left', 700);
+            if (back === 1) text(s, 'HTTP/1.1 200 OK', 2, s.h - 3, s.accent, 12, 'left', 700);
         }),
 
         // Laravel: the career runs as migrations. words = "2024_08_php_developer"
