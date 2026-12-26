@@ -103,10 +103,11 @@
     @if($projects->count())
     <x-public.section id="projects" scene="lifecycle" title="Projects" engineer="1" teacher="5">
         @php $known = \App\Models\Skill::all()->keyBy(fn ($skill) => Str::lower($skill->name)); @endphp
-        <div class="stages">
+        <div class="carousel" data-carousel role="region" aria-roledescription="carousel" aria-label="Projects">
+        <ul class="track" data-track tabindex="0">
             @foreach($projects as $project)
                 @php $tech = $project->skills->pluck('name')->whenEmpty(fn () => collect(explode(',', (string) $project->technologies_used))->map(fn ($t) => trim($t))->filter()); @endphp
-                <x-public.project-stage :project="$project" :tech="$tech" :known="$known" />
+                <x-public.project-stage :project="$project" :tech="$tech" :known="$known" :number="$loop->iteration" :total="$loop->count" />
 
                 <template id="project-{{ $project->id }}">
                     @foreach($project->images ?? [] as $image)
@@ -131,6 +132,14 @@
                     @endif
                 </template>
             @endforeach
+        </ul>
+        @if($projects->count() > 1)
+            <div class="flex items-center justify-center gap-5 mt-6">
+                <button type="button" data-previous class="w-12 h-12 rounded-full btn-ghost disabled:opacity-30" aria-label="Previous project"><i class="fas fa-arrow-left"></i></button>
+                <span data-counter class="t-mid font-semibold tabular-nums min-w-[3.5rem] text-center">1 / {{ $projects->count() }}</span>
+                <button type="button" data-next class="w-12 h-12 rounded-full btn-ghost disabled:opacity-30" aria-label="Next project"><i class="fas fa-arrow-right"></i></button>
+            </div>
+        @endif
         </div>
     </x-public.section>
     @endif
@@ -277,3 +286,7 @@
     </div>
 </dialog>
 @endsection
+
+@push('scripts')
+    <script src="{{ asset('js/projects.js') }}?v={{ filemtime(public_path('js/projects.js')) }}"></script>
+@endpush

@@ -140,37 +140,37 @@ html:has(dialog[open]) { overflow: hidden; }
     ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
 
-/* Project stages. site.js sets --open (stack opens), --covered (next stage slides over), --mx, --my (pointer) */
-.stages { display: grid; gap: 2rem; }
-.stage { --open: 1; --covered: 0; --mx: 0; --my: 0; --gap: 46px; --plate-w: 210px; --plate-h: 150px; }
-.stage-panel { position: relative; overflow: hidden; display: grid; border: 1px solid var(--border); border-radius: 2rem; background: radial-gradient(60% 80% at 75% 45%, color-mix(in srgb, var(--accent) 20%, var(--card)), var(--card)); transform: scale(calc(1 - var(--covered) * .08)); will-change: transform; transform-origin: 50% 0; }
-.stage-panel::after { content: ''; position: absolute; inset: 0; background: var(--bg); opacity: calc(var(--covered) * .6); pointer-events: none; }
-.stage-text { position: relative; padding: 0 1.5rem 2rem; }
-.stage-view { order: -1; height: 25rem; perspective: 1500px; display: grid; place-items: center; }
-.stack { position: relative; width: var(--plate-w); height: var(--plate-h); transform-style: preserve-3d; will-change: transform;
-    transform: translateY(calc(var(--count) * var(--gap) * .38 * var(--open))) rotateX(calc(57deg - var(--my) * 14deg)) rotateZ(calc(-78deg + var(--open) * 42deg + var(--mx) * 22deg)); }
-.layer { position: absolute; inset: 0; border-radius: 1rem; border: 1.5px solid var(--border-strong); background: color-mix(in srgb, var(--accent) 9%, var(--card)); color: var(--text-hi); transform: translateZ(calc(var(--level) * (5px + var(--gap) * var(--open)))); box-shadow: -10px 14px 24px rgba(0, 0, 0, .28); }
-.layer > span { position: absolute; left: .9rem; right: .6rem; bottom: .6rem; display: flex; align-items: center; gap: .5rem; font-weight: 700; font-size: 1rem; line-height: 1.15; }
-.layer > span img, .layer > span i { width: 1.35rem; height: 1.35rem; line-height: 1.35rem; flex: none; }
-.layer-screen { overflow: hidden; display: flex; flex-direction: column; background: var(--accent); color: var(--on-accent); }
-.layer-screen img { flex: 1; min-height: 0; width: 100%; object-fit: cover; object-position: top; }
-.layer-screen strong { margin: auto 1rem 1rem; font-size: 1.25rem; line-height: 1.1; font-weight: 800; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
-.layer-bar { flex: none; display: flex; gap: .3rem; padding: .55rem .8rem; background: rgba(0, 0, 0, .22); }
-.layer-bar i { width: .5rem; height: .5rem; border-radius: 50%; background: currentColor; opacity: .75; }
-.layer:not(.layer-screen)::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--accent); opacity: 0; }
-.live .layer:not(.layer-screen)::before { animation: layer-signal 3.2s calc(var(--turn) * .28s) infinite; }
-@keyframes layer-signal { 0%, 22%, 100% { opacity: 0; } 8% { opacity: .42; } }
-@media (min-width: 1024px) {
-    .stages { gap: 6rem; }
-    .stage { --gap: 62px; --plate-w: 310px; --plate-h: 215px; }
-    .stage-panel { grid-template-columns: 1fr 1fr; align-items: center; min-height: 36rem; }
-    .stage-text { padding: 3rem 0 3rem 3.5rem; }
-    .stage-view { order: 0; height: 36rem; }
-    .layer > span { font-size: 1.25rem; left: 1.2rem; bottom: .8rem; }
-    .layer > span img, .layer > span i { width: 1.7rem; height: 1.7rem; line-height: 1.7rem; }
-    .layer-screen strong { font-size: 1.75rem; margin: auto 1.3rem 1.3rem; }
+/* Projects carousel (public/js/projects.js sets --away: 0 in the middle, 1 one slide to the right) */
+.carousel { --slide: min(84vw, 26rem); margin-inline: calc(50% - 50vw); }
+.track { display: flex; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; padding: 1rem calc(50vw - var(--slide) / 2); }
+.track::-webkit-scrollbar { display: none; }
+.slide { --away: 0; --far: max(var(--away), -1 * var(--away)); flex: none; width: var(--slide); scroll-snap-align: center; scroll-snap-stop: always; display: grid; position: relative; }
+.slide-card { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border); border-radius: 1.75rem; background: radial-gradient(90% 60% at 50% 20%, color-mix(in srgb, var(--accent) 20%, var(--card)), var(--card)); will-change: transform; transform-origin: 50% 50%;
+    transform: perspective(1100px) translateX(calc(var(--away) * -15%)) rotateY(calc(var(--away) * -34deg)) scale(calc(1 - var(--far) * .1)); opacity: calc(1 - var(--far) * .45); }
+.slide.active { z-index: 1; }
+.slide:not(.active) .slide-card { cursor: pointer; }
+.slide-art { flex: none; height: 14.5rem; }
+.slide-art canvas { display: block; width: 100%; height: 100%; }
+.slide-text { flex: 1; display: flex; flex-direction: column; padding: .25rem 1.4rem 1.4rem; }
+.slide-about { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.slide-tech { padding: .5rem .85rem; border-radius: 999px; border: 1px solid var(--border); font-size: .8125rem; font-weight: 600; color: var(--text-mid); transition: background .3s, color .3s, border-color .3s; }
+.slide-tech:hover { border-color: var(--accent); }
+.slide-tech.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.slide-actions { margin-top: auto; padding-top: 1.4rem; display: flex; flex-wrap: wrap; gap: .6rem; }
+@media (max-width: 1023px) and (max-height: 720px) {
+    .slide-art { height: 10rem; }
+    .slide-about { -webkit-line-clamp: 2; }
+    .slide-tech { padding: .4rem .7rem; font-size: .75rem; }
 }
-@media (min-width: 1024px) and (min-height: 680px) and (prefers-reduced-motion: no-preference) { .stage { position: sticky; top: 5.5rem; } }
+@media (min-width: 1024px) {
+    .carousel { --slide: min(76vw, 66rem); }
+    .slide-card { display: grid; grid-template-columns: 1fr 1.1fr; min-height: 31rem; background: radial-gradient(60% 80% at 75% 45%, color-mix(in srgb, var(--accent) 20%, var(--card)), var(--card)); }
+    .slide-art { order: 1; height: 100%; min-height: 31rem; position: relative; }
+    .slide-art canvas { position: absolute; inset: 0; }
+    .slide-text { justify-content: center; padding: 2.5rem 0 2.5rem 3rem; }
+    .slide-about { -webkit-line-clamp: 5; }
+    .slide-actions { margin-top: 0; padding-top: 2rem; }
+}
 
 /* Section animations (public/js/scenes.js) */
 :root { --scene-line: rgba(214, 232, 236, .22); }
@@ -178,5 +178,6 @@ html.light { --scene-line: rgba(12, 32, 38, .2); }
 .scene { display: block; width: 100%; height: 9.5rem; }
 @media (min-width: 1024px) { .scene { height: 11.5rem; } }
 /* Terminal windows need room for their title bar and prompt */
-.scene:is([data-scene=migrate], [data-scene=code], [data-scene=queue], [data-scene=lifecycle], [data-scene=descent], [data-scene=mail]) { height: 13.5rem; }
+.scene:is([data-scene=migrate], [data-scene=code], [data-scene=queue], [data-scene=lifecycle], [data-scene=descent], [data-scene=mail]) { height: 12.5rem; }
+@media (min-width: 1024px) { .scene:is([data-scene=migrate], [data-scene=code], [data-scene=queue], [data-scene=lifecycle], [data-scene=descent], [data-scene=mail]) { height: 13.5rem; } }
 .scene[data-scene=shell] { height: 19rem; }
