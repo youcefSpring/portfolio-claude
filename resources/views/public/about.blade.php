@@ -6,7 +6,7 @@
 @endif
 
 @section('content')
-<x-public.page-header eyebrow="About" :title="$teacher->name ?? config('app.name')" width="max-w-5xl">
+<x-public.page-header scene="neural" :title="$teacher->name ?? config('app.name')" width="max-w-5xl">
     @if($teacher?->title)
         <p class="mt-4 text-xl gradient-text font-semibold">{{ $teacher->title }}</p>
     @endif
@@ -36,7 +36,10 @@
 
     @if($teacher->specializations)
         <div>
-            <h2 class="text-2xl font-bold t-hi mb-5">Specializations</h2>
+            <div class="grid md:grid-cols-2 items-center gap-6 mb-6">
+                <h2 class="text-3xl font-bold t-hi">Specializations</h2>
+                <x-public.scene name="code" :words="array_map('trim', preg_split('/[\r\n,]+/', $teacher->specializations))" />
+            </div>
             <div class="flex flex-wrap gap-2">
                 @foreach(array_filter(array_map('trim', preg_split('/[\r\n,]+/', $teacher->specializations))) as $specialization)
                     <span class="px-4 py-2 text-sm font-semibold rounded-full pill">{{ $specialization }}</span>
@@ -46,12 +49,15 @@
     @endif
 
     @foreach([
-        ['Experience', $teacher->experiences, 'position', 'company'],
-        ['Education', $teacher->education, 'degree', 'institution'],
-    ] as [$heading, $entries, $main, $place])
+        ['Experience', $teacher->experiences, 'position', 'company', 'migrate', $teacher->experiences->sortBy('start_date')->map(fn ($job) => $job->start_date?->format('Y_m_') . Str::slug($job->position, '_'))],
+        ['Education', $teacher->education, 'degree', 'institution', 'descent', []],
+    ] as [$heading, $entries, $main, $place, $scene, $words])
         @if($entries->count())
             <div>
-                <h2 class="text-2xl font-bold t-hi mb-5">{{ $heading }}</h2>
+                <div class="grid md:grid-cols-2 items-center gap-6 mb-6">
+                    <h2 class="text-3xl font-bold t-hi">{{ $heading }}</h2>
+                    <x-public.scene :name="$scene" :words="$words" />
+                </div>
                 <div class="space-y-4">
                     @foreach($entries as $entry)
                         <div class="card rounded-2xl p-6">

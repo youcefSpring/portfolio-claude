@@ -141,4 +141,18 @@ class SkillLogoTest extends TestCase
             ->assertSee('PHP')
             ->assertSee('simple-icons@latest/icons/php.svg', false);
     }
+
+    public function test_skills_added_in_the_admin_appear_in_the_homepage_hero(): void
+    {
+        $this->actingAs($this->admin());
+        $this->post(route('admin.skills.store'), ['name' => 'Laravel', 'simple_icon' => 'laravel', 'is_featured' => '1']);
+        $this->post(route('admin.skills.store'), ['name' => 'Private Skill']);
+
+        $html = $this->get('/')->assertOk()->getContent();
+        $hero = substr($html, strpos($html, 'data-hero-skills'), strpos($html, '<h1') - strpos($html, 'data-hero-skills'));
+
+        $this->assertStringContainsString('Laravel', $hero);
+        $this->assertStringContainsString('icons/laravel.svg', $hero);
+        $this->assertStringNotContainsString('Private Skill', $hero);
+    }
 }

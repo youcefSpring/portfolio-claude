@@ -5,11 +5,14 @@
 @section('content')
 <!-- Header -->
 <header class="relative overflow-hidden page-head pt-32 pb-16 lg:pt-40 lg:pb-20">
-    <canvas data-terrain class="terrain" aria-hidden="true"></canvas>
-
     <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="grid lg:grid-cols-2 items-center gap-8 lg:gap-12">
+        <div>
         <h1 class="mt-2 text-4xl md:text-6xl font-extrabold t-hi">Courses</h1>
         <p class="mt-4 text-sm t-low">{{ $courses->total() }} {{ Str::plural('course', $courses->total()) }}</p>
+        </div>
+        <x-public.scene name="chalkboard" />
+        </div>
     </div>
 </header>
 

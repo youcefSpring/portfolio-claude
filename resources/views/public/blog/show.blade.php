@@ -4,7 +4,7 @@
 @section('meta_description', $blogPost->excerpt)
 
 @section('content')
-<x-public.page-header :title="$blogPost->title" width="max-w-3xl">
+<x-public.page-header stacked scene="nextword" :words="explode(' ', $blogPost->title)" :title="$blogPost->title" width="max-w-3xl">
     <p class="mt-5 text-sm t-low">
         {{ $blogPost->user?->name }} · {{ $blogPost->published_at->format('F j, Y') }} · {{ $blogPost->reading_time }} min read
     </p>

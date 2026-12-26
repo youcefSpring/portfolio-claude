@@ -48,7 +48,7 @@
         addEventListener('keydown', event => { if (event.key === 'Escape') setMenu(false); });
     }
 
-    /* ---------- Terrain: drones over hills (engineer) or a plotted function (teacher) ---------- */
+    /* ---------- Terrain: hills (engineer) or a plotted function (teacher), with the skill globe in the hero ---------- */
 
     const COLS = 70, ROWS = 42, NEAR = 1.6, STEP = .3, SPREAD = 9.8;
 
@@ -66,8 +66,11 @@
 
     function createTerrain(canvas) {
         const ctx = canvas.getContext('2d');
+        const hero = canvas.closest('.hero');
+        const chips = hero ? $$('.hero-skill', hero) : [];
+        const portrait = hero && hero.querySelector('[data-portrait]');
         const teacher = () => root.classList.contains('teacher') ? 1 : 0;
-        let width, height, colours, frame = 0, visible = true, last = 0;
+        let width, height, globe = null, colours, frame = 0, visible = true, last = 0;
         let time = 4, blend = teacher(), look = 0, lookTarget = 0;
 
         const recolour = () => {
@@ -82,6 +85,7 @@
             height = canvas.clientHeight;
             canvas.width = width * ratio;
             canvas.height = height * ratio;
+            placeGlobe();
             ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
             if (colours) draw();
         }
@@ -93,29 +97,68 @@
             return [width / 2 + (x - look) / z * focal, height * (.47 - .16 * blend) + (1.75 + 1.9 * blend - y) / z * focal * .62, focal / z];
         }
 
-        function drone(x, y, z, tilt) {
-            const [px, py, scale] = project(x, y, z);
-            const s = scale * .17;
-            ctx.save();
-            ctx.translate(px, py);
-            ctx.rotate(tilt);
-            ctx.strokeStyle = ctx.fillStyle = colours.hi;
-            ctx.lineWidth = Math.max(1.4, s * .09);
-            ctx.beginPath();
-            ctx.moveTo(-s, -s * .22); ctx.lineTo(s, s * .22);
-            ctx.moveTo(-s, s * .22); ctx.lineTo(s, -s * .22);
-            ctx.stroke();
-            ctx.beginPath();
-            ctx.ellipse(0, 0, s * .34, s * .2, 0, 0, 7);
-            ctx.fill();
-            ctx.strokeStyle = colours.accent;
-            for (const [rx, ry] of [[-1, -.22], [1, .22], [-1, .22], [1, -.22]]) {
-                ctx.beginPath();
-                ctx.ellipse(rx * s, ry * s - s * .1, s * .42, s * .12, 0, 0, 7);
-                ctx.stroke();
+        // The skills form a slowly turning globe: beside the name on wide screens,
+        // above it on phones, and circling the portrait when there is one
+        function placeGlobe() {
+            if (!chips.length) return;
+            const origin = canvas.getBoundingClientRect(), range = document.createRange();
+            range.selectNodeContents(hero.querySelector('h1'));
+            const name = range.getBoundingClientRect(), wide = width >= 1024;
+            const nameRight = name.right - origin.left, nameTop = name.top - origin.top;
+            const photo = portrait && portrait.getBoundingClientRect();
+
+            if (photo && wide) {
+                const x = photo.left - origin.left + photo.width / 2;
+                globe = { x, y: photo.top - origin.top + photo.height * .66, rx: Math.max(90, Math.min(photo.width * .7, x - nameRight - 80)), ry: photo.height * .2, ring: true };
+            } else if (photo) {
+                const left = photo.right - origin.left;
+                globe = { x: (left + width) / 2, y: photo.top - origin.top + photo.height / 2, rx: Math.min(200, (width - left) / 2 - 45), ry: photo.height * .42 };
+            } else if (wide) {
+                const radius = Math.min(270, height * .31, (width - nameRight) / 2 - 75);
+                globe = { x: (nameRight + width) / 2, y: height * .43, rx: radius, ry: radius };
+            } else {
+                globe = { x: width / 2, y: (nameTop + 64) / 2, rx: Math.min(240, width / 2 - 55), ry: (nameTop - 64) / 2 - 26 };
             }
-            ctx.restore();
-            return [px, py];
+        }
+
+        // Evenly spread points on a sphere, each joined to its two nearest neighbours
+        const points3d = chips.map((chip, i) => {
+            const y = chips.length === 1 ? 0 : 1 - 2 * (i + .5) / chips.length, r = Math.sqrt(1 - y * y), angle = i * 2.39996;
+            return [Math.cos(angle) * r, y, Math.sin(angle) * r];
+        });
+        const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+        const links = points3d.flatMap((point, i) => points3d.map((other, j) => [i, j, distance(point, other)])
+            .filter(([, j]) => j !== i).sort((a, b) => a[2] - b[2]).slice(0, 2))
+            .filter(([i, j], k, all) => i < j || !all.some(([a, b]) => a === j && b === i));
+
+        function drawGlobe() {
+            if (!globe) return;
+            const turn = time * .3 + look * .9, cos = Math.cos(turn), sin = Math.sin(turn), lean = globe.ring ? 0 : .32;
+            const spots = points3d.map(([x, y, z]) => {
+                if (globe.ring) { const r = Math.hypot(x, z) || 1; x /= r; z /= r; }
+                const across = x * cos + z * sin, deep = z * cos - x * sin;
+                const up = y * Math.cos(lean) - deep * Math.sin(lean), near = deep * Math.cos(lean) + y * Math.sin(lean);
+                return { x: globe.x + across * globe.rx, y: globe.y + up * globe.ry, near: (near + 1) / 2 };
+            });
+
+            ctx.strokeStyle = ctx.fillStyle = colours.accent;
+            links.forEach(([a, b], i) => {
+                const from = spots[a], to = spots[b], near = (from.near + to.near) / 2, t = (time * .4 + i * .37) % 1;
+                ctx.globalAlpha = .12 + near * .5;
+                ctx.lineWidth = .8 + near;
+                ctx.beginPath(); ctx.moveTo(from.x, from.y); ctx.lineTo(to.x, to.y); ctx.stroke();
+                ctx.globalAlpha = .2 + near * .8;
+                ctx.beginPath(); ctx.arc(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t, 1.5 + near * 2, 0, 7); ctx.fill();
+            });
+            ctx.globalAlpha = 1;
+
+            chips.forEach((chip, i) => {
+                const { x, y, near } = spots[i], scale = .6 + near * .45, half = chip.offsetWidth * scale / 2 + 6;
+                chip.style.transform = `translate(${Math.max(half, Math.min(width - half, x)).toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) scale(${scale.toFixed(3)})`;
+                chip.style.opacity = (.14 + .86 * Math.pow(near, 1.5)).toFixed(2);
+                // The portrait sits at 50: the far half of the ring passes behind it
+                chip.style.zIndex = Math.round(near * 99);
+            });
         }
 
         function draw() {
@@ -154,34 +197,7 @@
                 previous = points;
             }
 
-            // Drones joined by links that carry a moving packet
-            // (short page headers have no sky for them)
-            if (blend < .98 && height > 480) {
-                ctx.globalAlpha = 1 - blend;
-                const spots = [[1.5, 4.4, 0], [3.7, 6.4, 2], [.1, 7.4, 4], [2.5, 9, 5.5]].map(([x, z, phase]) => {
-                    const dx = x + Math.sin(time * .5 + phase) * .55;
-                    const dz = z + Math.cos(time * .37 + phase) * .5;
-                    const dy = 2.35 + (z - 4) * .16 + Math.sin(time * 1.2 + phase) * .09;
-                    const ground = project(dx, elevation(dx, dz, travel), dz);
-                    return { dx, dy, dz, tilt: Math.cos(time * .5 + phase) * .14, ground, at: project(dx, dy, dz) };
-                });
-                ctx.strokeStyle = colours.accent;
-                spots.forEach(({ at, ground }) => {
-                    ctx.setLineDash([2, 5]);
-                    ctx.lineWidth = 1;
-                    ctx.beginPath(); ctx.moveTo(at[0], at[1]); ctx.lineTo(ground[0], ground[1]); ctx.stroke();
-                    ctx.setLineDash([]);
-                    ctx.beginPath(); ctx.ellipse(ground[0], ground[1], ground[2] * .13, ground[2] * .04, 0, 0, 7); ctx.stroke();
-                });
-                [[0, 1], [0, 2], [1, 3], [2, 3]].forEach(([a, b], i) => {
-                    const from = spots[a].at, to = spots[b].at, t = (time * .45 + i * .27) % 1;
-                    ctx.lineWidth = 1.2;
-                    ctx.beginPath(); ctx.moveTo(from[0], from[1]); ctx.lineTo(to[0], to[1]); ctx.stroke();
-                    ctx.fillStyle = colours.accent;
-                    ctx.beginPath(); ctx.arc(from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t, 3.2, 0, 7); ctx.fill();
-                });
-                [...spots].reverse().forEach(s => drone(s.dx, s.dy, s.dz, s.tilt));
-            }
+            drawGlobe();
 
             // A point tracing the surface, with its path
             if (blend > .02 && height > 480) {
@@ -203,7 +219,7 @@
         }
 
         function tick(now) {
-            const delta = Math.min((now - last) / 1000, .05);
+            const delta = Math.max(0, Math.min((now - last) / 1000, .05));
             last = now;
             time += delta;
             blend += (teacher() - blend) * Math.min(1, delta * 3.2);
@@ -220,6 +236,7 @@
 
         new ResizeObserver(resize).observe(canvas);
         new IntersectionObserver(entries => { visible = entries[0].isIntersecting; start(); }).observe(canvas);
+        document.fonts.ready.then(resize);
         document.addEventListener('visibilitychange', start);
         addEventListener('pointermove', event => { lookTarget = (event.clientX / innerWidth - .5) * 1.3; }, { passive: true });
         resize();
@@ -282,7 +299,16 @@
             entry.target.classList.add('seen');
             reveal.unobserve(entry.target);
         }), { rootMargin: '0px 0px -8% 0px' });
-        $$('[data-reveal]').forEach(element => { element.classList.add('js-reveal'); reveal.observe(element); });
+        // Marked blocks, plus every card; cards side by side follow each other
+        $$('[data-reveal], #main section .card').filter(element => !element.closest('dialog, .page-head') && !element.parentElement.closest('[data-reveal], .card')).forEach(element => {
+            element.style.transitionDelay = [...element.parentElement.children].indexOf(element) % 4 * 80 + 'ms';
+            element.classList.add('js-reveal');
+            element.addEventListener('transitionend', () => {
+                element.classList.remove('js-reveal', 'seen');
+                element.style.transitionDelay = '';
+            }, { once: true });
+            reveal.observe(element);
+        });
 
         const count = new IntersectionObserver(entries => entries.forEach(entry => {
             if (!entry.isIntersecting) return;
@@ -365,6 +391,7 @@
 
             if (response.ok) {
                 form.reset();
+                dispatchEvent(new Event('message-sent')); // the mail animation reacts
                 say(data.message);
             } else if (response.status === 422) {
                 Object.entries(data.errors).forEach(([name, messages], index) => {

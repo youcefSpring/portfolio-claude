@@ -51,6 +51,7 @@
         </div>
     </footer>
 
+    <script src="{{ asset('js/scenes.js') }}?v={{ filemtime(public_path('js/scenes.js')) }}"></script>
     <script src="{{ asset('js/site.js') }}?v={{ filemtime(public_path('js/site.js')) }}"></script>
     @stack('scripts')
 </body>

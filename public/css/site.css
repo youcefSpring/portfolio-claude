@@ -77,6 +77,16 @@ a.card:hover, button.card:hover, .card.group:hover { border-color: var(--border-
 @media (max-width: 1023px) { .hero .terrain { opacity: .6; } }
 .page-head .terrain { opacity: .5; mask-image: linear-gradient(to bottom, #000 50%, transparent); -webkit-mask-image: linear-gradient(to bottom, #000 50%, transparent); }
 
+/* Skill globe in the hero, moved by site.js */
+.hero-skills { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.hero-skill { position: absolute; top: 0; left: 0; opacity: 0; will-change: transform; display: flex; align-items: center; gap: .55rem; padding: .5rem 1rem .5rem .7rem; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--card); color: var(--text-hi); font-weight: 600; white-space: nowrap; }
+.hero-skill img, .hero-skill i { width: 1.4rem; height: 1.4rem; line-height: 1.4rem; }
+.hero [data-portrait] { position: relative; z-index: 50; }
+@media (max-width: 1023px) {
+    .hero-skill { font-size: .8125rem; padding: .3rem .7rem .3rem .45rem; gap: .35rem; }
+    .hero-skill img, .hero-skill i { width: 1.05rem; height: 1.05rem; line-height: 1.05rem; }
+}
+
 /* Engineer / Teacher switch */
 .mode-switch { display: inline-flex; padding: .3rem; border: 1px solid var(--border); border-radius: 999px; background: var(--card); }
 .mode-switch button { padding: .6rem 1.25rem; border-radius: 999px; font-weight: 600; font-size: .9375rem; color: var(--text-mid); transition: background .25s, color .25s; }
@@ -129,3 +139,9 @@ html:has(dialog[open]) { overflow: hidden; }
     *, *::before, *::after { animation: none !important; transition: none !important; }
     ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
+
+/* Section animations (public/js/scenes.js) */
+:root { --scene-line: rgba(214, 232, 236, .22); }
+html.light { --scene-line: rgba(12, 32, 38, .2); }
+.scene { display: block; width: 100%; height: 9.5rem; }
+@media (min-width: 1024px) { .scene { height: 11.5rem; } }

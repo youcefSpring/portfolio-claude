@@ -5,7 +5,7 @@
 @php $filtered = request()->hasAny(['search', 'tag', 'year', 'month']); @endphp
 
 @section('content')
-<x-public.page-header eyebrow="Writing" title="Blog">
+<x-public.page-header scene="nextword" :words="explode(' ', $posts->first()->title ?? 'The next word is always a choice')" title="Blog">
     @if($posts->total() || $filtered)
         <form method="GET" action="{{ route('blog.index') }}" role="search" class="mt-8 flex gap-3 max-w-xl">
             @if(request('tag'))<input type="hidden" name="tag" value="{{ request('tag') }}">@endif

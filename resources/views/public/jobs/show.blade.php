@@ -9,9 +9,9 @@
 @section('content')
 <!-- Header -->
 <header class="relative overflow-hidden page-head pt-24 pb-8 lg:pt-28 lg:pb-10">
-    <canvas data-terrain class="terrain" aria-hidden="true"></canvas>
-
     <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="grid lg:grid-cols-2 items-center gap-6 lg:gap-12">
+        <div>
         <nav class="flex items-center gap-2 text-xs t-low mb-3">
             <a href="{{ url('/') }}" class="hover-hi transition-colors">Home</a>
             <span>/</span>
@@ -46,6 +46,9 @@
         </div>
 
         <p class="text-xs t-low">Posted {{ $jobOffer->published_at->diffForHumans() }}</p>
+        </div>
+        <x-public.scene name="queue" :words="[$jobOffer->title]" />
+        </div>
     </div>
 </header>
 

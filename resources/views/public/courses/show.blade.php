@@ -9,8 +9,6 @@
 @section('content')
 <!-- Header -->
 <header class="relative overflow-hidden page-head pt-32 pb-16 lg:pt-40 lg:pb-20">
-    <canvas data-terrain class="terrain" aria-hidden="true"></canvas>
-
     <div class="relative max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
         <nav class="flex items-center gap-2 text-sm t-low mb-6">
             <a href="{{ url('/') }}" class="hover-hi transition-colors">Home</a>
@@ -37,6 +35,7 @@
                 <i class="fas fa-arrow-left mr-2 text-xs"></i>All courses
             </a>
         </div>
+        <x-public.scene name="chalkboard" class="mt-10" />
     </div>
 </header>
 

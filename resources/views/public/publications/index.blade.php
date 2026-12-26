@@ -5,7 +5,7 @@
 @php $filtered = collect(request()->only(['search', 'year', 'journal']))->filter()->isNotEmpty(); @endphp
 
 @section('content')
-<x-public.page-header eyebrow="Research" title="Publications">
+<x-public.page-header scene="attention" :words="explode(' ', $publications->first()->title ?? 'Attention is all you need')" title="Publications">
     @if($publications->total() || $filtered)
         <form method="GET" action="{{ route('publications.index') }}" role="search" class="mt-8 flex flex-col sm:flex-row gap-3 max-w-3xl">
             <input type="search" name="search" value="{{ request('search') }}" placeholder="Title, author or abstract" aria-label="Search publications" class="field flex-1">

@@ -19,7 +19,7 @@
 @endphp
 
 @section('content')
-<x-public.page-header :title="$publication->title" width="max-w-4xl">
+<x-public.page-header stacked scene="attention" :words="explode(' ', $publication->title)" :title="$publication->title" width="max-w-4xl">
     <p class="mt-5 accent font-semibold">{{ $publication->authors }}</p>
     <div class="mt-8 flex flex-wrap gap-3">
         @if($publication->link_url)

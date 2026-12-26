@@ -23,8 +23,15 @@
 @endif
 
 @section('content')
-<header class="hero relative overflow-hidden min-h-[100svh] flex items-center pt-24 pb-16">
+<header class="hero relative overflow-hidden min-h-[100svh] flex items-center {{ ! $teacher?->avatar_url && $featuredSkills->isNotEmpty() ? 'pt-60 lg:pt-24' : 'pt-24' }} pb-16">
     <canvas data-terrain class="terrain" aria-hidden="true"></canvas>
+
+    {{-- A turning globe, moved by public/js/site.js. The Skills section lists them for screen readers. --}}
+    <div class="hero-skills" data-hero-skills aria-hidden="true">
+        @foreach($featuredSkills as $skill)
+            <div class="hero-skill"><x-public.skill-icon :skill="$skill" />{{ $skill->name }}</div>
+        @endforeach
+    </div>
 
     <div class="relative w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col-reverse lg:flex-row lg:items-center justify-between gap-10">
         <div class="max-w-2xl">
@@ -57,7 +64,7 @@
         </div>
 
         @if($teacher?->avatar_url)
-            <img src="{{ $teacher->avatar_url }}" alt="Portrait of {{ $name }}" class="w-32 h-32 sm:w-44 sm:h-44 lg:w-80 lg:h-96 object-cover rounded-3xl border border-base shrink-0">
+            <img data-portrait src="{{ $teacher->avatar_url }}" alt="Portrait of {{ $name }}" class="w-32 h-32 sm:w-44 sm:h-44 lg:w-80 lg:h-96 object-cover rounded-3xl border border-base shrink-0">
         @endif
     </div>
 </header>
@@ -70,8 +77,9 @@
             <a href="{{ route('about') }}" class="inline-block mt-6 font-semibold accent hover:underline">More about me</a>
         @endif
 
+        <div class="mt-14 grid lg:grid-cols-2 items-center gap-10">
         @if(count($stats))
-            <dl class="mt-14 flex flex-wrap gap-x-16 gap-y-8">
+            <dl class="flex flex-wrap gap-x-16 gap-y-8">
                 @foreach($stats as $stat)
                     <div class="flex flex-col-reverse">
                         <dt class="t-low font-medium">{{ $stat['label'] }}</dt>
@@ -80,13 +88,15 @@
                 @endforeach
             </dl>
         @endif
+            <x-public.scene name="neural" />
+        </div>
     </div>
 </section>
 @endif
 
 <div id="sections">
     @if($projects->count())
-    <x-public.section id="projects" title="Projects" engineer="1" teacher="5">
+    <x-public.section id="projects" scene="lifecycle" title="Projects" engineer="1" teacher="5">
         <div class="grid md:grid-cols-2 lg:grid-cols-6 gap-6">
             @foreach($projects as $project)
                 @php $tech = $project->skills->pluck('name')->whenEmpty(fn () => collect(explode(',', (string) $project->technologies_used))->map(fn ($t) => trim($t))->filter()); @endphp
@@ -133,7 +143,7 @@
     @endif
 
     @if($teacher?->experiences->count())
-    <x-public.section id="experience" title="Experience" engineer="2" teacher="6">
+    <x-public.section id="experience" scene="migrate" :words="$teacher->experiences->sortBy('start_date')->map(fn ($job) => $job->start_date?->format('Y_m_') . Str::slug($job->position, '_'))" title="Experience" engineer="2" teacher="6">
         <ol class="career space-y-12 max-w-4xl">
             @foreach($teacher->experiences as $experience)
                 <li class="{{ $experience->is_current ? 'now' : '' }}">
@@ -154,19 +164,11 @@
     @endif
 
     @if($featuredSkills->count())
-    <x-public.section id="skills" title="Skills" engineer="3" teacher="7">
+    <x-public.section id="skills" scene="code" :words="$featuredSkills->pluck('name')" title="Skills" engineer="3" teacher="7">
         <ul data-reveal class="flex flex-wrap gap-3">
             @foreach($featuredSkills as $skill)
                 <li class="card rounded-full pl-4 pr-6 py-3 flex items-center gap-3">
-                    @if($skill->logo)
-                        <img src="{{ $skill->logo_url }}" alt="" loading="lazy" class="w-6 h-6 object-contain">
-                    @elseif($skill->simple_icon)
-                        <img src="https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/{{ $skill->simple_icon }}.svg" alt="" loading="lazy" class="w-6 h-6 object-contain logo-mono">
-                    @elseif($skill->icon)
-                        <i class="{{ Str::startsWith($skill->icon, ['fas ', 'fab ', 'far ', 'bi ']) ? $skill->icon : 'fas ' . $skill->icon }} accent w-6 text-center"></i>
-                    @else
-                        <i class="fas fa-code accent w-6 text-center"></i>
-                    @endif
+                    <x-public.skill-icon :skill="$skill" />
                     <span class="font-semibold t-hi">{{ $skill->name }}</span>
                 </li>
             @endforeach
@@ -175,7 +177,7 @@
     @endif
 
     @if($recentJobs->count())
-    <x-public.section id="jobs" title="Work With Me" engineer="4" teacher="8" :link="route('jobs.index')" linkText="All opportunities">
+    <x-public.section id="jobs" scene="queue" :words="$recentJobs->pluck('title')" title="Work With Me" engineer="4" teacher="8" :link="route('jobs.index')" linkText="All opportunities">
         <ul class="card rounded-2xl divide-y divide-[color:var(--border)]">
             @foreach($recentJobs as $job)
                 <li>
@@ -193,7 +195,7 @@
     @endif
 
     @if($courses->count())
-    <x-public.section id="courses" title="Courses" engineer="6" teacher="1" :link="route('courses.index')" linkText="All courses">
+    <x-public.section id="courses" scene="chalkboard" title="Courses" engineer="6" teacher="1" :link="route('courses.index')" linkText="All courses">
         <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
             @foreach($courses->take(6) as $course)
                 <a href="{{ $course->link ?: route('courses.show', $course) }}" @if($course->link) target="_blank" rel="noopener" @endif data-reveal class="card group rounded-2xl overflow-hidden flex flex-col">
@@ -212,7 +214,7 @@
     @endif
 
     @if($latestPublications->count())
-    <x-public.section id="publications" title="Publications" engineer="5" teacher="2" :link="route('publications.index')" linkText="All publications">
+    <x-public.section id="publications" scene="attention" :words="explode(' ', $latestPublications->first()->title)" title="Publications" engineer="5" teacher="2" :link="route('publications.index')" linkText="All publications">
         <ul class="divide-y divide-[color:var(--border)]">
             @foreach($latestPublications as $publication)
                 <li data-reveal class="py-7 first:pt-0 grid md:grid-cols-[6rem_1fr] gap-2">
@@ -234,7 +236,7 @@
     @endif
 
     @if($teacher?->education->count())
-    <x-public.section id="education" title="Education" engineer="7" teacher="3">
+    <x-public.section id="education" scene="descent" title="Education" engineer="7" teacher="3">
         <div class="grid md:grid-cols-2 gap-6">
             @foreach($teacher->education as $education)
                 <article data-reveal class="card rounded-2xl p-7">
@@ -249,7 +251,7 @@
     @endif
 
     @if($latestPosts->count())
-    <x-public.section id="blog" title="Writing" engineer="8" teacher="4" :link="route('blog.index')" linkText="All posts">
+    <x-public.section id="blog" scene="nextword" :words="explode(' ', $latestPosts->first()->title)" title="Writing" engineer="8" teacher="4" :link="route('blog.index')" linkText="All posts">
         <div class="grid md:grid-cols-3 gap-6">
             @foreach($latestPosts as $post)
                 <a href="{{ route('blog.show', $post) }}" data-reveal class="card rounded-2xl p-7 flex flex-col">
@@ -268,7 +270,8 @@
         <div>
             <h2 id="contact-title" class="text-4xl md:text-6xl font-extrabold t-hi">Let’s talk</h2>
             <p class="mt-5 text-lg max-w-md">A project, a course, a research idea: send a message and I will reply by email.</p>
-            <x-public.contact-links :owner="$teacher" class="mt-10" />
+            <x-public.scene name="mail" :words="[Str::afterLast($name, ' ')]" class="mt-8 max-w-lg" />
+            <x-public.contact-links :owner="$teacher" class="mt-8" />
         </div>
         <x-public.contact-form />
     </div>

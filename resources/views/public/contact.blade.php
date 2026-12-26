@@ -3,7 +3,7 @@
 @section('title', 'Contact')
 
 @section('content')
-<x-public.page-header eyebrow="Contact" title="Get in touch" width="max-w-5xl">
+<x-public.page-header scene="mail" :words="[Str::afterLast($teacher->name ?? 'me', ' ')]" title="Get in touch" width="max-w-5xl">
     <p class="mt-4 t-mid max-w-xl">A project, a course, a research idea: send a message and I will reply by email.</p>
 </x-public.page-header>
 

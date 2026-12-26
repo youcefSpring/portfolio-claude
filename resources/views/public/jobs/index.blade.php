@@ -5,13 +5,16 @@
 @section('content')
 <!-- Header -->
 <header class="relative overflow-hidden page-head pt-24 pb-8 lg:pt-28 lg:pb-10">
-    <canvas data-terrain class="terrain" aria-hidden="true"></canvas>
-
     <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="grid lg:grid-cols-2 items-center gap-6 lg:gap-12">
+        <div>
         <h1 class="mt-1 text-3xl md:text-4xl font-extrabold t-hi">Work With Me</h1>
         <p class="mt-2 text-sm t-mid max-w-2xl leading-relaxed">
             Current consulting and freelance opportunities. I'm always open to projects and collaborations that challenge and inspire.
         </p>
+        </div>
+        <x-public.scene name="queue" :words="$jobOffers->pluck('title')" />
+        </div>
 
         <!-- Filters -->
         <form method="GET" action="{{ route('jobs.index') }}" class="mt-6 grid grid-cols-1 md:grid-cols-12 gap-3">
